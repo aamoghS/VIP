@@ -3,7 +3,7 @@
 import React, { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
+import { LazyMotion, domAnimation, m, AnimatePresence } from "framer-motion";
 import { useForm } from "@tanstack/react-form";
 import { useProgress } from "@/context/ProgressContext";
 import { Ticket } from "@/components/Ticket";
@@ -85,7 +85,7 @@ function ConfettiPiece({ index }: { index: number }) {
     duration: 1 + Math.random(),
   }));
   return (
-    <motion.div
+    <m.div
       initial={{ x: window.innerWidth / 2, y: window.innerHeight / 2, scale: 0 }}
       animate={{ x: t.x, y: t.y, scale: 1, rotate: t.rotate }}
       transition={{ duration: t.duration, ease: "easeOut" }}
@@ -97,7 +97,9 @@ function ConfettiPiece({ index }: { index: number }) {
 export default function ToolboxPage() {
   return (
     <Suspense fallback={null}>
-      <Toolbox />
+      <LazyMotion features={domAnimation} strict>
+        <Toolbox />
+      </LazyMotion>
     </Suspense>
   );
 }
@@ -202,12 +204,12 @@ function Toolbox() {
   if (!authReady || isLoading) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', minHeight: '60vh', gap: '1.5rem' }}>
-        <motion.div
+        <m.div
           animate={{ rotate: 360 }}
           transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
         >
           <Loader2 size={48} color="var(--ink)" />
-        </motion.div>
+        </m.div>
         <p style={{ color: 'var(--ink-2)' }}>Loading your question</p>
       </div>
     );
@@ -227,7 +229,7 @@ function Toolbox() {
 
       <AnimatePresence>
         {showConfetti && (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -237,11 +239,11 @@ function Toolbox() {
             {[...Array(20)].map((_, i) => (
               <ConfettiPiece key={i} index={i} />
             ))}
-          </motion.div>
+          </m.div>
         )}
       </AnimatePresence>
 
-      <motion.div
+      <m.div
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
@@ -362,7 +364,7 @@ function Toolbox() {
           </div>
         </div>
         </Ticket>
-      </motion.div>
+      </m.div>
     </div>
   );
 }
