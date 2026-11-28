@@ -15,7 +15,8 @@ export function roleFor(seat: number, storyIndex: number): Role {
 
 /** Roles held by the member at `index` (0-based, seat order) on a team of `size` for a story. Every role has one holder when size < 4. */
 export function rolesFor(index: number, storyIndex: number, size: number): Role[] {
-  if (size >= ROLES.length) return [roleFor(index, storyIndex)];
+  // An empty team shows plain seats, one role each.
+  if (size < 1 || size >= ROLES.length) return [roleFor(index, storyIndex)];
   const held: Role[] = [];
   for (let k = index; k < ROLES.length; k += size) held.push(ROLES[(k + storyIndex) % ROLES.length]);
   return held;

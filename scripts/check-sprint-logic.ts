@@ -42,6 +42,7 @@ for (let n = 1; n <= 5; n++) {
   const everyone = Array.from({ length: n }, (_, i) => new Set([0, 1, 2, 3].flatMap((story) => rolesFor(i, story, n))).size);
   check(`rolesFor n=${n}: each member gets every role over 4 stories`, n > 4 || everyone.every((c) => c === 4));
 }
+check("rolesFor n=0 gives one role per seat", rolesFor(1, 0, 0).join() === roleFor(1, 0));
 check("rolesFor n=2 matches spec", rolesFor(0, 0, 2).join() === "Scrum Master,Tracer" && rolesFor(1, 1, 2).join() === "Tracer,Scrum Master");
 
 // content
