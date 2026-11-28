@@ -119,9 +119,10 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
   // Fewer than 4 students: one row per student, each holding several roles. None: 4 empty seats.
   const teamSize = members.length;
   const bySeat = [...members].sort((a, b) => a.seat - b.seat);
+  // Rows follow members, not seat numbers, so a gap left by someone who moved cannot leave a role unheld.
   const seatRows =
-    teamSize === 0 || teamSize >= 4
-      ? Array.from({ length: Math.max(4, ...members.map((m) => m.seat)) }, (_, i) => ({ seat: i + 1, who: members.find((m) => m.seat === i + 1) }))
+    teamSize === 0
+      ? Array.from({ length: 4 }, (_, i) => ({ seat: i + 1, who: undefined }))
       : bySeat.map((m) => ({ seat: m.seat, who: m }));
 
   const dod = [
