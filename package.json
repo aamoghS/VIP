@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint . --cache",
     "typecheck": "tsc --noEmit",
-    "check": "tsx scripts/check-sprint-logic.ts && tsx scripts/check-question-picker.ts",
+    "check": "tsx scripts/check-sprint-logic.ts && tsx scripts/check-question-picker.ts && tsx scripts/check-progress-merge.ts",
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:migrate": "node --env-file=.env.local node_modules/drizzle-kit/bin.cjs migrate",

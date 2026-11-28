@@ -31,10 +31,10 @@ export function SignInGate({ defaultRole, children }: { defaultRole: Role; child
   const [error, setError] = useState("");
 
   const form = useForm({
-    defaultValues: { name: "", password: "", role: defaultRole },
+    defaultValues: { name: "", password: "", role: defaultRole, teacherCode: "" },
     onSubmit: async ({ value }) => {
       setError("");
-      const message = creating ? await signUp(value.name, value.password, value.role) : await signIn(value.name, value.password);
+      const message = creating ? await signUp(value.name, value.password, value.role, value.teacherCode) : await signIn(value.name, value.password);
       if (message) setError(message);
     },
   });
@@ -99,9 +99,33 @@ export function SignInGate({ defaultRole, children }: { defaultRole: Role; child
             )}
           </form.Field>
         ) : null}
+        {creating ? (
+          <form.Subscribe selector={(s) => s.values.role}>
+            {(role) =>
+              role === "teacher" ? (
+                <form.Field name="teacherCode">
+                  {(field) => (
+                    <TextField
+                      field={field}
+                      id="gate-teacher-code"
+                      label="Teacher code"
+                      help="Teacher accounts need the code from whoever runs this site."
+                      autoComplete="off"
+                      autoCapitalize="off"
+                    />
+                  )}
+                </form.Field>
+              ) : null
+            }
+          </form.Subscribe>
+        ) : null}
         <form.Subscribe selector={(s) => ({ values: s.values, submitting: s.isSubmitting })}>
           {({ values, submitting }) => {
-            const missing = [!values.name.trim() && "name", !values.password && "password"].filter(Boolean) as string[];
+            const missing = [
+              !values.name.trim() && "name",
+              !values.password && "password",
+              creating && values.role === "teacher" && !values.teacherCode.trim() && "teacher code",
+            ].filter(Boolean) as string[];
             return (
               <SubmitRow
                 disabled={missing.length > 0 || submitting}

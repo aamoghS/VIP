@@ -37,7 +37,7 @@ type ProgressContextType = {
   playerRole: Role | null;
   authReady: boolean;
   signIn: (name: string, password: string) => Promise<string | null>;
-  signUp: (name: string, password: string, role?: Role) => Promise<string | null>;
+  signUp: (name: string, password: string, role?: Role, teacherCode?: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   currentLevel: number;
   xpPerLevel: number;
@@ -189,14 +189,19 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
   }, [playerQuery.isPending, playerQuery.data]);
 
+  // The server merges each save into what it already holds and sends the result back, so a tab
+  // that fell behind another device catches up. `{ reset: true }` replaces the saved copy instead.
   const saveMutation = useMutation({
-    mutationFn: async (snapshot: SavedProgress) => {
+    // One save at a time, so a reset cannot be overtaken by a save sent before it.
+    scope: { id: "progress" },
+    mutationFn: async (body: SavedProgress | { reset: true }): Promise<SavedProgress> => {
       const res = await fetch("/api/auth", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(snapshot),
+        body: JSON.stringify(body),
       });
       if (!res.ok) throw new Error("Could not save progress");
+      return (await res.json()).progress;
     },
   });
   const saveProgress = saveMutation.mutate;
@@ -208,7 +213,12 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       writeProgress(snapshot);
       return;
     }
-    const timer = setTimeout(() => saveProgress(snapshot), 400);
+    // Only a reply that differs from what was sent has something new from another device.
+    const timer = setTimeout(() => saveProgress(snapshot, {
+      onSuccess: (saved) => {
+        if (JSON.stringify(saved) !== JSON.stringify(snapshot)) applyProgress(saved);
+      },
+    }), 400);
     return () => clearTimeout(timer);
   }, [xp, unlockedItems, sprintStage, questionsSolved, teamMissionsCompleted, topicStats, explanations, hydrated, playerName, saveProgress]);
 
@@ -242,7 +252,10 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
     });
   };
 
-  const resetProgress = () => applyProgress(defaultProgress());
+  const resetProgress = () => {
+    applyProgress(defaultProgress());
+    if (playerName) saveProgress({ reset: true });
+  };
 
   const authMutation = useMutation({
     mutationFn: async (body: Record<string, unknown>): Promise<{ error?: string; player?: AuthPlayer }> => {
@@ -282,9 +295,9 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const signIn = (name: string, password: string) =>
     submitAuth({ mode: "login", name, password }, "Could not sign in.");
 
-  const signUp = (name: string, password: string, role: Role = "student") =>
+  const signUp = (name: string, password: string, role: Role = "student", teacherCode = "") =>
     submitAuth(
-      { mode: "create", name, password, role, progress: { xp, unlockedItems, sprintStage, questionsSolved, teamMissionsCompleted, topicStats, explanations } },
+      { mode: "create", name, password, role, teacherCode, progress: { xp, unlockedItems, sprintStage, questionsSolved, teamMissionsCompleted, topicStats, explanations } },
       "Could not create that player.",
     );
 
@@ -296,6 +309,8 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await signOutMutation.mutateAsync();
+    // A save still in flight belongs to the account that just left, so its reply must not be applied.
+    saveMutation.reset();
     const fresh = defaultProgress();
     writeProgress(fresh);
     clearAccountData();
