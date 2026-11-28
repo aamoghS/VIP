@@ -20,7 +20,7 @@ async function signUp(label: string, role: "student" | "teacher"): Promise<User>
   const res = await fetch(`${base}/api/auth`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ mode: "create", name, password: "e2e-pass-1", role }),
+    body: JSON.stringify({ mode: "create", name, password: "e2e-pass-1", role, teacherCode: process.env.TEACHER_CODE ?? "" }),
   });
   if (!res.ok) throw new Error(`sign-up failed for ${name}: ${res.status} ${await res.text()}`);
   const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");

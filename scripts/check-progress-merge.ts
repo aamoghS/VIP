@@ -1,0 +1,91 @@
+// Pure logic checks, no DB: pnpm exec tsx scripts/check-progress-merge.ts
+import { mergeProgress } from "../src/server/auth/mergeProgress";
+import type { PlayerProgress } from "../src/server/auth/players";
+
+let failed = 0;
+function check(name: string, ok: boolean) {
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}`);
+  if (!ok) failed++;
+}
+
+const progress = (over: Partial<PlayerProgress> = {}): PlayerProgress => ({
+  xp: 0,
+  unlockedItems: [],
+  sprintStage: 1,
+  questionsSolved: 0,
+  teamMissionsCompleted: 0,
+  topicStats: {},
+  explanations: [],
+  ...over,
+});
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// counters
+const stale = mergeProgress(
+  progress({ xp: 300, sprintStage: 3, questionsSolved: 12, teamMissionsCompleted: 2 }),
+  progress({ xp: 100, sprintStage: 2, questionsSolved: 4, teamMissionsCompleted: 1 }),
+);
+check("an older save cannot lower any counter", stale.xp === 300 && stale.sprintStage === 3 && stale.questionsSolved === 12 && stale.teamMissionsCompleted === 2);
+const ahead = mergeProgress(progress({ xp: 100, questionsSolved: 4 }), progress({ xp: 250, questionsSolved: 9, sprintStage: 2 }));
+check("a newer save raises the counters", ahead.xp === 250 && ahead.questionsSolved === 9 && ahead.sprintStage === 2);
+const split = mergeProgress(progress({ xp: 300, questionsSolved: 1 }), progress({ xp: 50, questionsSolved: 7 }));
+check("each counter is merged on its own", split.xp === 300 && split.questionsSolved === 7);
+
+// topicStats
+const topics = mergeProgress(
+  progress({ topicStats: { loops: { attempted: 5, correct: 5 }, logic: { attempted: 2, correct: 1 } } }),
+  progress({ topicStats: { loops: { attempted: 8, correct: 2 }, debugging: { attempted: 3, correct: 3 } } }),
+);
+check("topicStats take the larger attempted and the larger correct per topic", same(topics.topicStats.loops, { attempted: 8, correct: 5 }));
+check("a topic only one side has is kept", same(topics.topicStats.logic, { attempted: 2, correct: 1 }) && same(topics.topicStats.debugging, { attempted: 3, correct: 3 }));
+const odd = mergeProgress(
+  progress({ topicStats: { loops: { attempted: 2, correct: 9 } } }),
+  progress({ topicStats: { loops: { attempted: 1, correct: 1 }, logic: { attempted: "x", correct: null } as never } }),
+);
+check("correct never exceeds attempted", same(odd.topicStats.loops, { attempted: 2, correct: 2 }));
+check("a non-numeric stat counts as zero", same(odd.topicStats.logic, { attempted: 0, correct: 0 }));
+const proto = mergeProgress(progress(), progress({ topicStats: JSON.parse('{"__proto__":{"attempted":1,"correct":1}}') }));
+check(
+  "a __proto__ topic stays an own key and changes no prototype",
+  Object.getPrototypeOf(proto.topicStats) === Object.prototype && Object.keys(proto.topicStats).join() === "__proto__",
+);
+
+// unlockedItems
+const item = (id: string, name = id) => ({ id, name, icon: "star" });
+const items = mergeProgress(
+  progress({ unlockedItems: [item("a"), item("b", "old b")] }),
+  progress({ unlockedItems: [item("b", "new b"), item("c")] }),
+);
+check("unlockedItems are the union by id", items.unlockedItems.map((i) => i.id).join() === "b,c,a");
+check("unlockedItems keep the incoming copy of a shared id", items.unlockedItems.find((i) => i.id === "b")?.name === "new b");
+
+// explanations
+const explanations = mergeProgress(
+  progress({ explanations: [{ topic: "loops", text: "stored loops" }, { topic: "logic", text: "stored logic" }] }),
+  progress({ explanations: [{ topic: "loops", text: "incoming loops" }, { topic: "functions", text: "incoming functions" }] }),
+);
+check("explanations are the union by topic", explanations.explanations.map((e) => e.topic).sort().join() === "functions,logic,loops");
+check("the incoming explanation wins a shared topic", explanations.explanations.find((e) => e.topic === "loops")?.text === "incoming loops");
+
+// shape
+const full = progress({
+  xp: 120,
+  unlockedItems: [item("a")],
+  sprintStage: 2,
+  questionsSolved: 6,
+  teamMissionsCompleted: 1,
+  topicStats: { loops: { attempted: 4, correct: 3 }, logic: { attempted: 2, correct: 2 } },
+  explanations: [{ topic: "loops", text: "why" }],
+});
+const behind = progress({ xp: 60, questionsSolved: 3, topicStats: { loops: { attempted: 2, correct: 1 } } });
+check("a save already ahead of the stored copy comes back unchanged", same(mergeProgress(behind, full), full));
+check("merging a copy with itself changes nothing", same(mergeProgress(full, full), full));
+const before = JSON.stringify([behind, full]);
+mergeProgress(behind, full);
+check("the inputs are not changed", JSON.stringify([behind, full]) === before);
+
+if (failed) {
+  console.log(`${failed} FAILED`);
+  process.exit(1);
+}
+console.log("all checks passed");

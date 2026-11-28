@@ -1,8 +1,10 @@
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { and, eq, gt, lte } from "drizzle-orm";
+import { env } from "@/env";
 import { getDb } from "@/server/db";
 import { players, sessions, type Role } from "@/server/db/schema";
+import { mergeProgress } from "./mergeProgress";
 
 export const SESSION_COOKIE = "vip_session";
 const COOKIE = SESSION_COOKIE;
@@ -42,8 +44,19 @@ function checkPassword(password: string, stored: string) {
   return timingSafeEqual(next, prev);
 }
 
+/** Compares hashes so the check takes the same time wherever the codes differ. Ignores case and outer spaces. */
+function sameCode(given: string, expected: string) {
+  const digest = (value: string) => createHash("sha256").update(value.trim().toLowerCase()).digest();
+  return timingSafeEqual(digest(given), digest(expected));
+}
+
 function nameKey(name: string) {
   return name.trim().replace(/\s+/g, " ");
+}
+
+/** Keeps only object elements, so a null or junk entry cannot break the merge for every later save. */
+function objects<T>(list: unknown): T[] {
+  return Array.isArray(list) ? list.filter((item) => item && typeof item === "object") : [];
 }
 
 function readProgress(value: unknown): PlayerProgress {
@@ -51,12 +64,12 @@ function readProgress(value: unknown): PlayerProgress {
   const row = value as Partial<PlayerProgress>;
   return {
     xp: Number.isFinite(row.xp) ? Number(row.xp) : 0,
-    unlockedItems: Array.isArray(row.unlockedItems) ? row.unlockedItems : [],
+    unlockedItems: objects(row.unlockedItems),
     sprintStage: Number.isFinite(row.sprintStage) ? Number(row.sprintStage) : 1,
     questionsSolved: Number.isFinite(row.questionsSolved) ? Number(row.questionsSolved) : 0,
     teamMissionsCompleted: Number.isFinite(row.teamMissionsCompleted) ? Number(row.teamMissionsCompleted) : 0,
     topicStats: row.topicStats && typeof row.topicStats === "object" ? row.topicStats : {},
-    explanations: Array.isArray(row.explanations) ? row.explanations : [],
+    explanations: objects(row.explanations),
   };
 }
 
@@ -105,10 +118,15 @@ export async function currentPlayerId() {
   return row?.id ?? null;
 }
 
-export async function signUp(name: string, password: string, progress: PlayerProgress, role: Role = "student") {
+export async function signUp(name: string, password: string, progress: PlayerProgress, role: Role = "student", teacherCode = "") {
   const display = nameKey(name);
   if (display.length < 2 || display.length > 24) return { error: "Use a name, 2 to 24 characters." };
   if (password.length < 4 || password.length > 72) return { error: "Password needs at least 4 characters." };
+  if (role === "teacher") {
+    const expected = env.TEACHER_CODE?.trim();
+    if (!expected) return { error: "Teacher sign-up is closed." };
+    if (!sameCode(teacherCode, expected)) return { error: "That teacher code is not right." };
+  }
   const id = randomUUID();
   try {
     await getDb().insert(players).values({
@@ -151,20 +169,27 @@ export async function signOut() {
   jar.set(COOKIE, "", { httpOnly: true, path: "/", maxAge: 0 });
 }
 
-export async function saveProgress(progress: PlayerProgress) {
+/**
+ * Saves a player's progress and returns what is now stored, or null when not signed in.
+ * A normal save merges into the stored copy, so an older tab or device cannot lower anything.
+ * `reset` replaces it with a fresh start instead.
+ */
+export async function saveProgress(progress: PlayerProgress, reset = false) {
   const jar = await cookies();
   const token = jar.get(COOKIE)?.value;
-  if (!token) return false;
+  if (!token) return null;
   const [session] = await getDb()
     .select({ playerId: sessions.playerId })
     .from(sessions)
     .where(and(eq(sessions.token, token), gt(sessions.expiresAt, new Date())))
     .limit(1);
-  if (!session) return false;
-  const updated = await getDb()
-    .update(players)
-    .set({ progress: readProgress(progress), updatedAt: new Date() })
-    .where(eq(players.id, session.playerId))
-    .returning({ id: players.id });
-  return updated.length > 0;
+  if (!session) return null;
+  // The row lock keeps two saves at once from each merging into the same old copy.
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx.select({ progress: players.progress }).from(players).where(eq(players.id, session.playerId)).for("update");
+    if (!row) return null;
+    const next = reset ? emptyProgress() : mergeProgress(readProgress(row.progress), readProgress(progress));
+    await tx.update(players).set({ progress: next, updatedAt: new Date() }).where(eq(players.id, session.playerId));
+    return next;
+  });
 }
