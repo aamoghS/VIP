@@ -1,9 +1,5 @@
-"use client";
-
-import { Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Printer, ArrowRight, Scissors } from "lucide-react";
+import { ArrowRight, Scissors } from "lucide-react";
 import { MISSIONS } from "@/app/build/missions";
 import { getMission, storyTitle, teamOf, userStoryText } from "@/lib/sprint/mission";
 import { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
@@ -12,7 +8,9 @@ import { traceLayout } from "@/lib/sprint/trace";
 import type { TeamId } from "@/lib/sprint/types";
 import { PageHeader } from "@/components/PageHeader";
 import { RichText } from "@/components/RichText";
-import { Btn, MONO, ScrollFade, SPACE, STEP, cardTitle, heading, hint, pageTitle, pts } from "@/app/build/ui";
+import { MONO, SPACE, STEP, cardTitle, heading, pageTitle, pts } from "@/app/build/tokens";
+import { ScrollFade } from "@/app/build/ui";
+import { PrintButton } from "./PrintButton";
 
 const TEAMS: TeamId[] = ["A", "B"];
 const printCss = `
@@ -107,9 +105,7 @@ function Sheets({ id }: { id: string }) {
     <div className="print-sheet page" style={{ fontSize: STEP.s0, lineHeight: 1.5 }}>
       <style>{printCss}</style>
       <div className="no-print" style={{ display: "flex", alignItems: "center", gap: "1rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
-        <Btn onClick={() => window.print()}>
-          <Printer size={20} aria-hidden="true" /> Print
-        </Btn>
+        <PrintButton />
         <Link href="/print" style={{ color: "var(--ink)", fontWeight: 700, display: "inline-flex", alignItems: "center", minHeight: 44 }}>All missions</Link>
         <span>Tip: print on cardstock, then cut along the card borders.</span>
       </div>
@@ -205,15 +201,8 @@ function Sheets({ id }: { id: string }) {
   );
 }
 
-function PrintInner() {
-  const id = useSearchParams().get("mission");
+export default async function PrintPage({ searchParams }: { searchParams: Promise<{ mission?: string | string[] }> }) {
+  const { mission } = await searchParams;
+  const id = Array.isArray(mission) ? mission[0] : mission;
   return id ? <Sheets id={id} /> : <Picker />;
-}
-
-export default function PrintPage() {
-  return (
-    <Suspense fallback={<p style={hint}>Loading printables...</p>}>
-      <PrintInner />
-    </Suspense>
-  );
 }
