@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TopicStat } from "@/lib/practice/targeting";
 import type { Role } from "@/server/db/schema";
@@ -191,10 +191,15 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
 
   // The server merges each save into what it already holds and sends the result back, so a tab
   // that fell behind another device catches up. `{ reset: true }` replaces the saved copy instead.
+  // Bumped on sign-out, so a save queued for the account that left is dropped instead of sent.
+  const account = useRef(0);
+  // The last snapshot handed to a save, so a reply that is older than local state is not applied.
+  const latestSnapshot = useRef("");
   const saveMutation = useMutation({
     // One save at a time, so a reset cannot be overtaken by a save sent before it.
     scope: { id: "progress" },
-    mutationFn: async (body: SavedProgress | { reset: true }): Promise<SavedProgress> => {
+    mutationFn: async ({ body, epoch }: { body: SavedProgress | { reset: true }; epoch: number }): Promise<SavedProgress | null> => {
+      if (epoch !== account.current) return null;
       const res = await fetch("/api/auth", {
         method: "PUT",
         headers: { "content-type": "application/json" },
@@ -213,12 +218,19 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       writeProgress(snapshot);
       return;
     }
-    // Only a reply that differs from what was sent has something new from another device.
-    const timer = setTimeout(() => saveProgress(snapshot, {
-      onSuccess: (saved) => {
-        if (JSON.stringify(saved) !== JSON.stringify(snapshot)) applyProgress(saved);
-      },
-    }), 400);
+    // Only a reply that differs from what was sent has something new from another device. A reply to
+    // a snapshot that local state has since moved past is skipped: the newer save brings the merge back.
+    const sent = JSON.stringify(snapshot);
+    const epoch = account.current;
+    latestSnapshot.current = sent;
+    const timer = setTimeout(() => {
+      saveProgress({ body: snapshot, epoch }, {
+        onSuccess: (saved) => {
+          if (!saved || epoch !== account.current || latestSnapshot.current !== sent) return;
+          if (JSON.stringify(saved) !== sent) applyProgress(saved);
+        },
+      });
+    }, 400);
     return () => clearTimeout(timer);
   }, [xp, unlockedItems, sprintStage, questionsSolved, teamMissionsCompleted, topicStats, explanations, hydrated, playerName, saveProgress]);
 
@@ -254,7 +266,10 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
 
   const resetProgress = () => {
     applyProgress(defaultProgress());
-    if (playerName) saveProgress({ reset: true });
+    if (playerName) {
+      latestSnapshot.current = "";
+      saveProgress({ body: { reset: true }, epoch: account.current });
+    }
   };
 
   const authMutation = useMutation({
@@ -308,9 +323,9 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   });
 
   const signOut = async () => {
+    // Saves queued or in flight belong to the account that is leaving: drop them and ignore their replies.
+    account.current++;
     await signOutMutation.mutateAsync();
-    // A save still in flight belongs to the account that just left, so its reply must not be applied.
-    saveMutation.reset();
     const fresh = defaultProgress();
     writeProgress(fresh);
     clearAccountData();
