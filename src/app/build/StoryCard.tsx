@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CheckCircle2, ChevronDown, Circle, ClipboardCheck, Flag, XCircle } from "lucide-react";
 import { OptionText, PromptWithCode, RichText } from "@/components/RichText";
 import { api } from "@/trpc/react";
-import { ROLE_DUTIES, roleFor } from "@/lib/sprint/roles";
+import { ROLE_DUTIES, rolesFor } from "@/lib/sprint/roles";
 import { cellId } from "@/lib/sprint/trace";
 import type { PublicStory, StoryState, TeamId } from "@/lib/sprint/types";
 import type { CheckedStory, Member } from "./phaseProps";
@@ -116,6 +116,14 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
     next?.focus();
   };
 
+  // Fewer than 4 students: one row per student, each holding several roles. None: 4 empty seats.
+  const teamSize = members.length;
+  const bySeat = [...members].sort((a, b) => a.seat - b.seat);
+  const seatRows =
+    teamSize === 0 || teamSize >= 4
+      ? Array.from({ length: Math.max(4, ...members.map((m) => m.seat)) }, (_, i) => ({ seat: i + 1, who: members.find((m) => m.seat === i + 1) }))
+      : bySeat.map((m) => ({ seat: m.seat, who: m }));
+
   const dod = [
     { done: traceFilled, label: mat ? "Trace filled" : "No trace needed for this story", noState: !mat },
     { done: locked, label: "Answer checked" },
@@ -132,11 +140,10 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
       <h2 ref={headingRef} tabIndex={-1} style={{ ...heading, margin: `${SPACE[3]} 0 ${SPACE[2]}` }}>{story.title}</h2>
       {story.userStory && story.userStory !== story.prompt ? <p style={{ lineHeight: 1.5, margin: `0 0 ${SPACE[4]}` }}><RichText text={story.userStory} /></p> : null}
 
-      <ul aria-label="Roles for this story (they change every story)" className="role-strip" style={{ listStyle: "none", padding: 0, margin: `0 0 ${SPACE[2]}`, display: "grid", gap: SPACE[2], gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
-        {Array.from({ length: Math.max(4, ...members.map((m) => m.seat)) }, (_, seat) => {
-          const role = roleFor(seat, story.index);
-          const who = members.find((m) => m.seat === seat + 1);
-          const mine = mySeat === seat + 1;
+      <ul aria-label="Roles for this story (they change every story)" className="role-strip" style={{ listStyle: "none", padding: 0, margin: `0 0 ${SPACE[2]}`, display: "grid", gap: SPACE[2], gridTemplateColumns: `repeat(${seatRows.length}, minmax(0, 1fr))` }}>
+        {seatRows.map(({ seat, who }, i) => {
+          const roles = rolesFor(i, story.index, teamSize);
+          const mine = mySeat === seat;
           return (
             <li
               key={seat}
@@ -151,10 +158,14 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
               }}
             >
               <strong style={{ fontSize: STEP.s1, display: "block" }}>
-                Seat {seat + 1}{who ? `: ${who.name}` : ""}{mine ? <b style={{ fontWeight: 800 }}> (You)</b> : ""}
+                Seat {seat}{who ? `: ${who.name}` : ""}{mine ? <b style={{ fontWeight: 800 }}> (You)</b> : ""}
               </strong>
-              <div style={{ fontSize: STEP.s1, fontWeight: 700 }}>{role}</div>
-              <div style={{ fontSize: STEP.s1, lineHeight: 1.4, color: INK2 }}>{ROLE_DUTIES[role]}</div>
+              {roles.map((role) => (
+                <div key={role}>
+                  <div style={{ fontSize: STEP.s1, fontWeight: 700 }}>{role}</div>
+                  <div style={{ fontSize: STEP.s1, lineHeight: 1.4, color: INK2 }}>{ROLE_DUTIES[role]}</div>
+                </div>
+              ))}
             </li>
           );
         })}
