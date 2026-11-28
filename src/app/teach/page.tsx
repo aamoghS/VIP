@@ -16,9 +16,7 @@ import { SignInGate, AccountHeader } from "@/components/SignInGate";
 import { Ticket } from "@/components/Ticket";
 import { RichText } from "@/components/RichText";
 import { useProgress } from "@/context/ProgressContext";
-import { MISSIONS } from "@/app/build/missions";
 import { emptyTeams, velocity } from "@/lib/sprint/state";
-import { storyTitle } from "@/lib/sprint/mission";
 import { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
 import type { Phase, TeamId } from "@/lib/sprint/types";
 import {
@@ -310,14 +308,14 @@ function Dashboard({ code }: { code: string }) {
         <>
           <p style={{ marginTop: 0 }}>Pick a mission, then start planning.</p>
           <ul className="mission-grid" style={{ listStyle: "none", padding: 0, margin: `0 0 ${SPACE[5]}` }}>
-            {MISSIONS.map((m) => {
+            {data.missions.map((m) => {
               const selected = data.missionId === m.id;
               return (
                 <li key={m.id} style={{ display: "flex" }}>
                   <Ticket tone="plain" className={selected ? "you-bar" : undefined} style={{ width: "100%" }}>
                     <div style={{ ...cardTitle, display: "flex", gap: SPACE[2], alignItems: "center", flexWrap: "wrap" }}>{m.title}</div>
                     <div>{m.topic}</div>
-                    <div style={{ margin: `${SPACE[1]} 0 ${SPACE[3]}`, fontSize: STEP.s1, color: INK }}>Team A: {m.groupA.questions.length} stories. Team B: {m.groupB.questions.length} stories.</div>
+                    <div style={{ margin: `${SPACE[1]} 0 ${SPACE[3]}`, fontSize: STEP.s1, color: INK }}>Team A: {m.storiesA} stories. Team B: {m.storiesB} stories.</div>
                     <div style={{ display: "flex", gap: SPACE[3], flexWrap: "wrap", alignItems: "center" }}>
                       <Btn
                         variant="secondary"
@@ -583,17 +581,13 @@ function ResultsSection({ data, code }: { data: DashboardData; code: string }) {
   const agg = scope === "round" ? data.aggregates.round : data.aggregates.all;
 
   const resultRows = useMemo<ResultRow[]>(() => {
-    const lookup = (missionId: string, team: TeamId, index: number) => {
-      const m = MISSIONS.find((x) => x.id === missionId);
-      return (team === "A" ? m?.groupA : m?.groupB)?.questions[index];
-    };
     const rows = data.results
       .filter((r) => scope === "all" || r.round === state.round)
       .map((r) => ({
         round: r.round,
         team: r.team,
-        story: (() => { const q = lookup(r.missionId, r.team as TeamId, r.storyIndex); return q ? storyTitle(q) : `Story ${r.storyIndex + 1}`; })(),
-        prompt: lookup(r.missionId, r.team as TeamId, r.storyIndex)?.prompt ?? "",
+        story: r.story,
+        prompt: r.prompt,
         points: r.points,
         result: (r.correct ? "Correct" : "Not quite") as ResultRow["result"],
         reason: r.reason,

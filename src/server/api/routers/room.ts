@@ -2,8 +2,9 @@ import { randomInt } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { MISSIONS } from "@/app/build/missions";
 import { aggregate } from "@/lib/sprint/aggregate";
-import { getMission, questionsFor, toPublicMission } from "@/lib/sprint/mission";
+import { getMission, questionsFor, storyTitle, toPublicMission } from "@/lib/sprint/mission";
 import * as sprint from "@/lib/sprint/state";
 import { SprintError } from "@/lib/sprint/state";
 import { traceLayout } from "@/lib/sprint/trace";
@@ -114,6 +115,13 @@ function storedTraceCheck(r: typeof storyResults.$inferSelect) {
   const mission = getMission(r.missionId);
   const question = mission && questionsFor(mission, r.team as TeamId)[r.storyIndex];
   return question ? checkStoryTrace(question, r.trace) : null;
+}
+
+/** Story title and prompt for a saved result, so the teacher page does not ship the mission bank. */
+function storyText(r: typeof storyResults.$inferSelect) {
+  const mission = getMission(r.missionId);
+  const question = mission && questionsFor(mission, r.team as TeamId)[r.storyIndex];
+  return { story: question ? storyTitle(question) : `Story ${r.storyIndex + 1}`, prompt: question?.prompt ?? "" };
 }
 
 async function membersOf(roomCode: string) {
@@ -266,7 +274,8 @@ export const roomRouter = createTRPCRouter({
     const [results, notes, roomView] = await Promise.all([resultsQuery, notesQuery, view(room, ctx.player)]);
     return {
       ...roomView,
-      results: results.map((r) => ({ ...r, traceCheck: storedTraceCheck(r) })),
+      missions: MISSIONS.map((m) => ({ id: m.id, title: m.title, topic: m.topic, storiesA: m.groupA.questions.length, storiesB: m.groupB.questions.length })),
+      results: results.map((r) => ({ ...r, ...storyText(r), traceCheck: storedTraceCheck(r) })),
       reflections: notes,
       aggregates: {
         round: aggregate(results.filter((r) => r.round === room.state.round)),
