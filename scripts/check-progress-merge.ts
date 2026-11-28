@@ -1,5 +1,5 @@
 // Pure logic checks, no DB: pnpm exec tsx scripts/check-progress-merge.ts
-import { mergeProgress } from "../src/server/auth/mergeProgress";
+import { mergeProgress, progressAfterWrite } from "../src/server/auth/mergeProgress";
 import type { PlayerProgress } from "../src/server/auth/players";
 
 let failed = 0;
@@ -16,6 +16,7 @@ const progress = (over: Partial<PlayerProgress> = {}): PlayerProgress => ({
   teamMissionsCompleted: 0,
   topicStats: {},
   explanations: [],
+  generation: 0,
   ...over,
 });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -83,6 +84,34 @@ check("merging a copy with itself changes nothing", same(mergeProgress(full, ful
 const before = JSON.stringify([behind, full]);
 mergeProgress(behind, full);
 check("the inputs are not changed", JSON.stringify([behind, full]) === before);
+
+// reset generation
+const rich = progress({
+  xp: 200,
+  questionsSolved: 5,
+  teamMissionsCompleted: 1,
+  sprintStage: 3,
+  unlockedItems: [item("a")],
+  explanations: [{ topic: "loops", text: "why" }],
+  topicStats: { loops: { attempted: 4, correct: 3 } },
+});
+const wiped = progressAfterWrite(rich, rich, true);
+check(
+  "reset replaces the row and bumps the generation",
+  wiped.generation === 1 &&
+    wiped.xp === 0 &&
+    wiped.questionsSolved === 0 &&
+    wiped.teamMissionsCompleted === 0 &&
+    wiped.sprintStage === 1 &&
+    wiped.unlockedItems.length === 0 &&
+    wiped.explanations.length === 0 &&
+    Object.keys(wiped.topicStats).length === 0,
+);
+check("a save from before the reset cannot merge back", same(progressAfterWrite(wiped, rich), wiped));
+const earned = progressAfterWrite(wiped, progress({ xp: 15, questionsSolved: 1, generation: 1 }));
+check("a save from the new generation still merges upward", earned.xp === 15 && earned.questionsSolved === 1 && earned.generation === 1);
+check("the same generation still cannot lower a counter", progressAfterWrite(progress({ xp: 40, generation: 1 }), progress({ xp: 10, generation: 1 })).xp === 40);
+check("resetting again bumps the generation", progressAfterWrite(wiped, wiped, true).generation === 2);
 
 if (failed) {
   console.log(`${failed} FAILED`);

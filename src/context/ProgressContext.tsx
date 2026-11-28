@@ -59,6 +59,7 @@ type SavedProgress = {
   teamMissionsCompleted: number;
   topicStats: TopicStats;
   explanations: Explanation[];
+  generation?: number;
 };
 
 const defaultProgress = (): SavedProgress => ({
@@ -138,6 +139,9 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const [teamMissionsCompleted, setTeamMissionsCompleted] = useState(0);
   const [topicStats, setTopicStats] = useState<TopicStats>({});
   const [explanations, setExplanations] = useState<Explanation[]>([]);
+  const [generation, setGeneration] = useState(0);
+  // Bumped when a reset settles so a save held back for it still goes out.
+  const [saveNonce, setSaveNonce] = useState(0);
   const [playerName, setPlayerName] = useState<string | null>(null);
   const [playerRole, setPlayerRole] = useState<Role | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -149,6 +153,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const levelProgress = getXpProgressForLevel(xp, currentLevel);
 
   const applyProgress = (saved: SavedProgress) => {
+    if (typeof saved.generation === "number" && Number.isFinite(saved.generation)) setGeneration(saved.generation);
     setXp(Number.isFinite(saved.xp) ? saved.xp : 0);
     setUnlockedItems(saved.unlockedItems || []);
     setSprintStage(saved.sprintStage || 1);
@@ -190,11 +195,19 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   }, [playerQuery.isPending, playerQuery.data]);
 
   // The server merges each save into what it already holds and sends the result back, so a tab
-  // that fell behind another device catches up. `{ reset: true }` replaces the saved copy instead.
+  // that fell behind another device catches up. `{ reset: true }` replaces the saved copy and
+  // bumps its generation, so a save from before that reset is dropped instead of merged back.
   // Bumped on sign-out, so a save queued for the account that left is dropped instead of sent.
   const account = useRef(0);
-  // The last snapshot handed to a save, so a reply that is older than local state is not applied.
+  // The last snapshot handed to a save. Local edits clear it immediately: this effect records the
+  // new one only after paint, and a reply can land in that gap and still match the old snapshot.
   const latestSnapshot = useRef("");
+  // Resets still waiting on the server. A normal save waits too: it would merge this tab's
+  // defaults (or a stale copy) back onto the row before the new generation is known.
+  const pendingResets = useRef(0);
+  const edited = () => {
+    latestSnapshot.current = "";
+  };
   const saveMutation = useMutation({
     // One save at a time, so a reset cannot be overtaken by a save sent before it.
     scope: { id: "progress" },
@@ -218,13 +231,14 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       writeProgress(snapshot);
       return;
     }
+    if (pendingResets.current > 0) return;
     // Only a reply that differs from what was sent has something new from another device. A reply to
     // a snapshot that local state has since moved past is skipped: the newer save brings the merge back.
-    const sent = JSON.stringify(snapshot);
+    const sent = JSON.stringify({ ...snapshot, generation });
     const epoch = account.current;
     latestSnapshot.current = sent;
     const timer = setTimeout(() => {
-      saveProgress({ body: snapshot, epoch }, {
+      saveProgress({ body: { ...snapshot, generation }, epoch }, {
         onSuccess: (saved) => {
           if (!saved || epoch !== account.current || latestSnapshot.current !== sent) return;
           if (JSON.stringify(saved) !== sent) applyProgress(saved);
@@ -232,17 +246,30 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
       });
     }, 400);
     return () => clearTimeout(timer);
-  }, [xp, unlockedItems, sprintStage, questionsSolved, teamMissionsCompleted, topicStats, explanations, hydrated, playerName, saveProgress]);
+  }, [xp, unlockedItems, sprintStage, questionsSolved, teamMissionsCompleted, topicStats, explanations, generation, saveNonce, hydrated, playerName, saveProgress]);
 
-  const addXp = (amount: number) => setXp(prev => prev + amount);
+  const addXp = (amount: number) => {
+    edited();
+    setXp(prev => prev + amount);
+  };
 
-  const advanceSprint = () => setSprintStage(prev => Math.min(prev + 1, 3));
+  const advanceSprint = () => {
+    edited();
+    setSprintStage(prev => Math.min(prev + 1, 3));
+  };
 
-  const incrementQuestionsSolved = () => setQuestionsSolved(prev => prev + 1);
+  const incrementQuestionsSolved = () => {
+    edited();
+    setQuestionsSolved(prev => prev + 1);
+  };
 
-  const incrementTeamMissions = () => setTeamMissionsCompleted(prev => prev + 1);
+  const incrementTeamMissions = () => {
+    edited();
+    setTeamMissionsCompleted(prev => prev + 1);
+  };
 
   const recordAnswer = (topic: string, correct: boolean) => {
+    edited();
     setTopicStats(prev => {
       const existing = prev[topic] ?? { attempted: 0, correct: 0 };
       return {
@@ -258,6 +285,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const saveExplanation = (topic: string, text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    edited();
     setExplanations((prev) => {
       const rest = prev.filter((item) => item.topic !== topic);
       return [...rest, { topic, text: trimmed }];
@@ -265,11 +293,22 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   };
 
   const resetProgress = () => {
+    // Clear before the state update so a save already in flight cannot write the pre-reset snapshot back.
+    edited();
+    if (playerName) pendingResets.current += 1;
     applyProgress(defaultProgress());
-    if (playerName) {
-      latestSnapshot.current = "";
-      saveProgress({ body: { reset: true }, epoch: account.current });
-    }
+    if (!playerName) return;
+    const epoch = account.current;
+    const settled = (saved: SavedProgress | null) => {
+      if (epoch !== account.current) return;
+      pendingResets.current = Math.max(0, pendingResets.current - 1);
+      if (saved && typeof saved.generation === "number" && Number.isFinite(saved.generation)) {
+        const next = saved.generation;
+        setGeneration((current) => Math.max(current, next));
+      }
+      if (pendingResets.current === 0) setSaveNonce((n) => n + 1);
+    };
+    saveProgress({ body: { reset: true }, epoch }, { onSuccess: settled, onError: () => settled(null) });
   };
 
   const authMutation = useMutation({
@@ -325,6 +364,7 @@ export function ProgressProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     // Saves queued or in flight belong to the account that is leaving: drop them and ignore their replies.
     account.current++;
+    pendingResets.current = 0;
     await signOutMutation.mutateAsync();
     const fresh = defaultProgress();
     writeProgress(fresh);
