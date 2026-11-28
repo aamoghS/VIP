@@ -161,6 +161,7 @@ export const sprintCss = `
 .mat tbody tr:first-child td{border-top:0}
 @media (max-width:640px){
 .role-strip{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+.role-strip:has(>:only-child){grid-template-columns:minmax(0,1fr) !important}
 .story-list{display:none !important}
 .story-chips{display:flex}
 .mat-help-full{display:none}

@@ -141,7 +141,7 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
       <h2 ref={headingRef} tabIndex={-1} style={{ ...heading, margin: `${SPACE[3]} 0 ${SPACE[2]}` }}>{story.title}</h2>
       {story.userStory && story.userStory !== story.prompt ? <p style={{ lineHeight: 1.5, margin: `0 0 ${SPACE[4]}` }}><RichText text={story.userStory} /></p> : null}
 
-      <ul aria-label="Roles for this story (they change every story)" className="role-strip" style={{ listStyle: "none", padding: 0, margin: `0 0 ${SPACE[2]}`, display: "grid", gap: SPACE[2], gridTemplateColumns: `repeat(${seatRows.length}, minmax(0, 1fr))` }}>
+      <ul aria-label="Roles for this story (they change every story)" className="role-strip" style={{ listStyle: "none", padding: 0, margin: `0 0 ${SPACE[2]}`, display: "grid", gap: SPACE[2], gridTemplateColumns: `repeat(${Math.min(4, seatRows.length)}, minmax(0, 1fr))` }}>
         {seatRows.map(({ seat, who }, i) => {
           const roles = rolesFor(i, story.index, teamSize);
           const mine = mySeat === seat;

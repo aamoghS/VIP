@@ -518,6 +518,10 @@ input[type="text"], input[type="password"], input[type="email"], input[type="num
     grid-template-columns: repeat(2, 1fr) !important;
   }
 
+  .role-strip:has(> :only-child) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
   .app-container {
     display: flex;
     flex-direction: column;
