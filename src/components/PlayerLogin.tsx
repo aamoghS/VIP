@@ -1,7 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { useForm } from "@tanstack/react-form";
+import { useState } from "react";
 import { useProgress } from "@/context/ProgressContext";
 
 const field = {
@@ -30,18 +29,32 @@ function validatePassword(value: string) {
 export default function PlayerLogin() {
   const { playerName, playerRole, signIn, signUp, signOut } = useProgress();
   const [error, setError] = useState("");
-  const mode = useRef<"login" | "create">("login");
   const [open, setOpen] = useState(false);
 
-  const form = useForm({
-    defaultValues: { name: "", password: "" },
-    onSubmit: async ({ value, formApi }) => {
-      setError("");
-      const message = mode.current === "create" ? await signUp(value.name, value.password) : await signIn(value.name, value.password);
+  const [values, setValues] = useState({ name: "", password: "" });
+  const [touched, setTouched] = useState({ name: false, password: false });
+  const [isSubmitting, setSubmitting] = useState(false);
+  const nameError = validateName(values.name);
+  const passwordError = validatePassword(values.password);
+
+  const submit = async (next: "login" | "create") => {
+    setTouched({ name: true, password: true });
+    if (nameError || passwordError) return;
+    setError("");
+    setSubmitting(true);
+    try {
+      const message = next === "create" ? await signUp(values.name, values.password) : await signIn(values.name, values.password);
       if (message) setError(message);
-      else formApi.reset();
-    },
-  });
+      else {
+        setValues({ name: "", password: "" });
+        setTouched({ name: false, password: false });
+      }
+    } catch {
+      setError(next === "create" ? "Could not create that player." : "Could not sign in.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   if (playerName) {
     return (
@@ -71,66 +84,50 @@ export default function PlayerLogin() {
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        mode.current = "login";
-        void form.handleSubmit();
+        void submit("login");
       }}
     >
-      <form.Field name="name" validators={{ onChange: ({ value }) => validateName(value), onSubmit: ({ value }) => validateName(value) }}>
-        {(f) => (
-          <div>
-            <input
-              value={f.state.value}
-              onChange={(event) => f.handleChange(event.target.value)}
-              onBlur={f.handleBlur}
-              placeholder="Name"
-              aria-label="Name"
-              autoComplete="username"
-              aria-invalid={f.state.meta.errors.length > 0 && f.state.meta.isTouched}
-              style={field}
-            />
-            {f.state.meta.isTouched && f.state.meta.errors[0] && <div style={errorStyle}>{String(f.state.meta.errors[0])}</div>}
-          </div>
-        )}
-      </form.Field>
-      <form.Field name="password" validators={{ onChange: ({ value }) => validatePassword(value), onSubmit: ({ value }) => validatePassword(value) }}>
-        {(f) => (
-          <div>
-            <input
-              value={f.state.value}
-              onChange={(event) => f.handleChange(event.target.value)}
-              onBlur={f.handleBlur}
-              placeholder="Password"
-              aria-label="Password"
-              type="password"
-              autoComplete="current-password"
-              aria-invalid={f.state.meta.errors.length > 0 && f.state.meta.isTouched}
-              style={field}
-            />
-            {f.state.meta.isTouched && f.state.meta.errors[0] && <div style={errorStyle}>{String(f.state.meta.errors[0])}</div>}
-          </div>
-        )}
-      </form.Field>
-      <form.Subscribe selector={(s) => s.isSubmitting}>
-        {(isSubmitting) => (
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            <button type="submit" disabled={isSubmitting} className="btn btn-primary" style={{ flex: 1, padding: "0.25rem 0.5rem" }}>
-              Sign in
-            </button>
-            <button
-              type="button"
-              disabled={isSubmitting}
-              className="btn"
-              onClick={() => {
-                mode.current = "create";
-                void form.handleSubmit();
-              }}
-              style={{ flex: 1, padding: "0.25rem 0.5rem", color: "var(--ticket)", borderColor: "var(--ticket)" }}
-            >
-              Create
-            </button>
-          </div>
-        )}
-      </form.Subscribe>
+      <div>
+        <input
+          value={values.name}
+          onChange={(event) => { const name = event.target.value; setValues((v) => ({ ...v, name })); }}
+          onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+          placeholder="Name"
+          aria-label="Name"
+          autoComplete="username"
+          aria-invalid={!!nameError && touched.name}
+          style={field}
+        />
+        {touched.name && nameError && <div style={errorStyle}>{nameError}</div>}
+      </div>
+      <div>
+        <input
+          value={values.password}
+          onChange={(event) => { const password = event.target.value; setValues((v) => ({ ...v, password })); }}
+          onBlur={() => setTouched((t) => ({ ...t, password: true }))}
+          placeholder="Password"
+          aria-label="Password"
+          type="password"
+          autoComplete="current-password"
+          aria-invalid={!!passwordError && touched.password}
+          style={field}
+        />
+        {touched.password && passwordError && <div style={errorStyle}>{passwordError}</div>}
+      </div>
+      <div style={{ display: "flex", gap: "0.5rem" }}>
+        <button type="submit" disabled={isSubmitting} className="btn btn-primary" style={{ flex: 1, padding: "0.25rem 0.5rem" }}>
+          Sign in
+        </button>
+        <button
+          type="button"
+          disabled={isSubmitting}
+          className="btn"
+          onClick={() => void submit("create")}
+          style={{ flex: 1, padding: "0.25rem 0.5rem", color: "var(--ticket)", borderColor: "var(--ticket)" }}
+        >
+          Create
+        </button>
+      </div>
       {error && <div style={errorStyle} role="alert">{error}</div>}
     </form>
     </div>
