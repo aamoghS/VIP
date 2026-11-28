@@ -42,12 +42,17 @@ export default function PlayerLogin() {
     if (nameError || passwordError) return;
     setError("");
     setSubmitting(true);
-    const message = next === "create" ? await signUp(values.name, values.password) : await signIn(values.name, values.password);
-    setSubmitting(false);
-    if (message) setError(message);
-    else {
-      setValues({ name: "", password: "" });
-      setTouched({ name: false, password: false });
+    try {
+      const message = next === "create" ? await signUp(values.name, values.password) : await signIn(values.name, values.password);
+      if (message) setError(message);
+      else {
+        setValues({ name: "", password: "" });
+        setTouched({ name: false, password: false });
+      }
+    } catch {
+      setError(next === "create" ? "Could not create that player." : "Could not sign in.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -85,8 +90,8 @@ export default function PlayerLogin() {
       <div>
         <input
           value={values.name}
-          onChange={(event) => setValues({ ...values, name: event.target.value })}
-          onBlur={() => setTouched({ ...touched, name: true })}
+          onChange={(event) => { const name = event.target.value; setValues((v) => ({ ...v, name })); }}
+          onBlur={() => setTouched((t) => ({ ...t, name: true }))}
           placeholder="Name"
           aria-label="Name"
           autoComplete="username"
@@ -98,8 +103,8 @@ export default function PlayerLogin() {
       <div>
         <input
           value={values.password}
-          onChange={(event) => setValues({ ...values, password: event.target.value })}
-          onBlur={() => setTouched({ ...touched, password: true })}
+          onChange={(event) => { const password = event.target.value; setValues((v) => ({ ...v, password })); }}
+          onBlur={() => setTouched((t) => ({ ...t, password: true }))}
           placeholder="Password"
           aria-label="Password"
           type="password"
