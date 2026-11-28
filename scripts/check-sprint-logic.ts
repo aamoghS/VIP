@@ -2,7 +2,7 @@
 import { MISSIONS } from "../src/app/build/missions";
 import { aggregate } from "../src/lib/sprint/aggregate";
 import { questionsFor, toPublicMission } from "../src/lib/sprint/mission";
-import { roleFor } from "../src/lib/sprint/roles";
+import { ROLES, roleFor, rolesFor } from "../src/lib/sprint/roles";
 import * as s from "../src/lib/sprint/state";
 import { cellId, keyCells, traceLayout } from "../src/lib/sprint/trace";
 import { checkStoryTrace, compareTrace } from "../src/lib/sprint/traceCheck";
@@ -30,6 +30,20 @@ check("traceLayout comment-only code has no rows", traceLayout("# nothing").line
 
 // roles
 check("roleFor rotates per story", roleFor(0, 0) === "Scrum Master" && roleFor(0, 1) === "Driver" && roleFor(3, 1) === "Scrum Master");
+for (let n = 1; n <= 5; n++) {
+  const sig = (story: number) => Array.from({ length: n }, (_, i) => rolesFor(i, story, n).join("+")).join("|");
+  const eachOnce = [0, 1, 2, 3, 5, 9].every((story) => {
+    if (n > 4) return true;
+    const held = Array.from({ length: n }, (_, i) => rolesFor(i, story, n)).flat();
+    return held.length === 4 && ROLES.every((r) => held.filter((h) => h === r).length === 1);
+  });
+  check(`rolesFor n=${n}: ${n <= 4 ? "every role held once" : "one role per seat"}`, eachOnce && (n <= 4 || rolesFor(2, 1, n).length === 1));
+  check(`rolesFor n=${n}: rotates across stories`, sig(0) !== sig(1));
+  const everyone = Array.from({ length: n }, (_, i) => new Set([0, 1, 2, 3].flatMap((story) => rolesFor(i, story, n))).size);
+  check(`rolesFor n=${n}: each member gets every role over 4 stories`, n > 4 || everyone.every((c) => c === 4));
+}
+check("rolesFor n=0 gives one role per seat", rolesFor(1, 0, 0).join() === roleFor(1, 0));
+check("rolesFor n=2 matches spec", rolesFor(0, 0, 2).join() === "Scrum Master,Tracer" && rolesFor(1, 1, 2).join() === "Tracer,Scrum Master");
 
 // content
 check("every question has objective and points", MISSIONS.every((m) => [...m.groupA.questions, ...m.groupB.questions].every((q) => q.objective && q.points)));
