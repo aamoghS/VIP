@@ -1,6 +1,7 @@
 // Pure logic checks, no DB: pnpm exec tsx scripts/check-sprint-logic.ts
 import { MISSIONS } from "../src/app/build/missions";
 import { aggregate } from "../src/lib/sprint/aggregate";
+import { sprintBudgetMinutes } from "../src/lib/sprint/budget";
 import { questionsFor, toPublicMission } from "../src/lib/sprint/mission";
 import { ROLES, roleFor, rolesFor } from "../src/lib/sprint/roles";
 import * as s from "../src/lib/sprint/state";
@@ -174,6 +175,16 @@ const agg = aggregate([
 ]);
 check("aggregate by topic", agg.byTopic.find((r) => r.key === "Loops")?.total === 2 && agg.byTopic.find((r) => r.key === "Loops")?.correct === 1);
 check("aggregate by objective", agg.byObjective.find((r) => r.key === "1")?.correct === 2);
+
+// sprintBudgetMinutes
+const quickPublic = toPublicMission(MISSIONS.find((m) => m.id === "quick")!);
+check("budget quick 4 students is 12", sprintBudgetMinutes(quickPublic, 4) === 12);
+check("budget quick 6 students is 13", sprintBudgetMinutes(quickPublic, 6) === 13);
+check("budget override wins over formula", sprintBudgetMinutes({ ...quickPublic, minutes: 30 }, 4) === 30);
+check("budget is positive whole number for every mission", MISSIONS.every((m) => [0, 4, 6].every((n) => {
+  const b = sprintBudgetMinutes(toPublicMission(m), n);
+  return Number.isInteger(b) && b > 0;
+})));
 
 if (failed) {
   console.log(`${failed} FAILED`);

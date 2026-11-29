@@ -58,6 +58,7 @@ export type PublicMission = {
   topicKey: string;
   topicIcon: string;
   topicColor: string;
+  /** Overrides the sprintBudgetMinutes formula (story points and student count) when set. */
   minutes?: number;
   description: string;
   handoffMessage: string;
