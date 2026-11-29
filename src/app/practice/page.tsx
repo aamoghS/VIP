@@ -4,7 +4,6 @@ import React, { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { LazyMotion, domAnimation, m, AnimatePresence } from "framer-motion";
-import { useForm } from "@tanstack/react-form";
 import { useProgress } from "@/context/ProgressContext";
 import { Ticket } from "@/components/Ticket";
 import { weakestTopic, type TopicStat } from "@/lib/practice/targeting";
@@ -118,14 +117,9 @@ function Toolbox() {
   const [reasoningText, setReasoningText] = useState("");
   const [showConfetti, setShowConfetti] = useState(false);
   const [whySaved, setWhySaved] = useState(false);
-  const whyForm = useForm({
-    defaultValues: { why: "" },
-    onSubmit: ({ value }) => {
-      if (!question || !value.why.trim()) return;
-      saveExplanation(question.topic, value.why);
-      setWhySaved(true);
-    },
-  });
+  const [why, setWhy] = useState("");
+  const [whyTouched, setWhyTouched] = useState(false);
+  const hasWhy = why.trim().length > 0;
 
   const { data: question, isLoading } = useQuery({
     queryKey: ["question", topic, round],
@@ -190,7 +184,8 @@ function Toolbox() {
     setAnswered((n) => n + 1);
     setReasoningText("");
     setShowConfetti(false);
-    whyForm.reset();
+    setWhy("");
+    setWhyTouched(false);
     setWhySaved(false);
     setRound((n) => n + 1);
   };
@@ -315,42 +310,33 @@ function Toolbox() {
                     style={{ marginTop: 'var(--space-5)', maxWidth: '46rem' }}
                     onSubmit={(e) => {
                       e.preventDefault();
-                      e.stopPropagation();
-                      void whyForm.handleSubmit();
+                      if (!question || !hasWhy) return;
+                      saveExplanation(question.topic, why);
+                      setWhySaved(true);
                     }}
                   >
-                    <whyForm.Field
-                      name="why"
-                      validators={{ onChange: ({ value }) => (value.trim() ? undefined : "Write a sentence to save your reason.") }}
-                    >
-                      {(f) => (
-                        <div>
-                          <label htmlFor="why" style={{ display: 'block', fontWeight: 700, marginBottom: 'var(--space-2)' }}>
-                            Why does that happen? (optional)
-                          </label>
-                          <textarea
-                            id="why"
-                            value={f.state.value}
-                            onChange={(e) => f.handleChange(e.target.value)}
-                            onBlur={f.handleBlur}
-                            rows={3}
-                            maxLength={2000}
-                            style={{ width: '100%', padding: 'var(--space-3)', border: '2px solid var(--ink)', background: 'var(--surface)', borderRadius: 0, color: 'var(--ink)', resize: 'vertical' }}
-                          />
-                          {f.state.meta.isTouched && f.state.meta.errors[0] && (
-                            <div className="field-error">{String(f.state.meta.errors[0])}</div>
-                          )}
-                        </div>
-                      )}
-                    </whyForm.Field>
-                    <whyForm.Subscribe selector={(st) => st.values.why.trim().length > 0}>
-                      {(hasText) => (
-                        <button type="submit" className="btn btn-primary" disabled={!hasText} style={{ marginTop: 'var(--space-3)' }}>
-                          {!hasText && <Lock size={16} aria-hidden="true" />}
-                          Save my reason
-                        </button>
-                      )}
-                    </whyForm.Subscribe>
+                    <div>
+                      <label htmlFor="why" style={{ display: 'block', fontWeight: 700, marginBottom: 'var(--space-2)' }}>
+                        Why does that happen? (optional)
+                      </label>
+                      <textarea
+                        id="why"
+                        value={why}
+                        onChange={(e) => {
+                          setWhy(e.target.value);
+                          setWhyTouched(true);
+                        }}
+                        onBlur={() => setWhyTouched(true)}
+                        rows={3}
+                        maxLength={2000}
+                        style={{ width: '100%', padding: 'var(--space-3)', border: '2px solid var(--ink)', background: 'var(--surface)', borderRadius: 0, color: 'var(--ink)', resize: 'vertical' }}
+                      />
+                      {whyTouched && !hasWhy && <div className="field-error">Write a sentence to save your reason.</div>}
+                    </div>
+                    <button type="submit" className="btn btn-primary" disabled={!hasWhy} style={{ marginTop: 'var(--space-3)' }}>
+                      {!hasWhy && <Lock size={16} aria-hidden="true" />}
+                      Save my reason
+                    </button>
                   </form>
                 )}
                 {whySaved && <p className="meta" style={{ marginTop: 'var(--space-3)' }}>Reason saved.</p>}
