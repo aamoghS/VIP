@@ -1,12 +1,11 @@
 "use client";
 
-import { useForm } from "@tanstack/react-form";
 import { useState } from "react";
 import { CheckCircle2, Send } from "lucide-react";
 import { Ticket } from "@/components/Ticket";
 import { useProgress } from "@/context/ProgressContext";
 import { api } from "@/trpc/react";
-import { CodeBlock, ErrorLine, Panel, SPACE, STEP, SubmitRow, TextField, cardTitle, heading, hint, requiredText } from "./ui";
+import { CodeBlock, ErrorLine, Panel, SPACE, STEP, SubmitRow, TextField, cardTitle, heading, hint, requiredText, useFields } from "./ui";
 import { PromptWithCode } from "@/components/RichText";
 import type { PhaseProps } from "./phaseProps";
 
@@ -16,15 +15,11 @@ export function Retro({ code, team, me, mission, myReflection }: PhaseProps) {
   const fmt = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   const [sentAt, setSentAt] = useState("");
   const sentLabel = sentAt || (myReflection ? fmt(new Date(myReflection.createdAt)) : "");
-  const form = useForm({
-    defaultValues: { wentWell: "", improvement: "", exitAnswer: "" },
-    onSubmit: async ({ value }) => {
-      const ok = await submit
-        .mutateAsync({ code, wentWell: value.wentWell.trim(), improvement: value.improvement.trim(), exitAnswer: value.exitAnswer.trim() })
-        .catch(() => undefined);
-      if (ok !== undefined) setSentAt(fmt(new Date()));
-    },
-  });
+  const form = useFields(
+    { wentWell: "", improvement: "", exitAnswer: "" },
+    { improvement: requiredText("one improvement"), exitAnswer: requiredText("an answer") },
+  );
+  const missing = [!form.values.improvement.trim() && "one improvement", !form.values.exitAnswer.trim() && "exit ticket answer"].filter(Boolean) as string[];
 
   if (submit.isSuccess || myReflection) {
     return (
@@ -48,19 +43,16 @@ export function Retro({ code, team, me, mission, myReflection }: PhaseProps) {
         Each person fills this in on their own. Submitting as {playerName} (Team {team}, Seat {me.seat}). Your teacher sees your name with your answers.
       </p>
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          void form.handleSubmit();
-        }}
+        onSubmit={form.submit(async (value) => {
+          const ok = await submit
+            .mutateAsync({ code, wentWell: value.wentWell.trim(), improvement: value.improvement.trim(), exitAnswer: value.exitAnswer.trim() })
+            .catch(() => undefined);
+          if (ok !== undefined) setSentAt(fmt(new Date()));
+        })}
         style={{ display: "grid", gap: SPACE[5] }}
       >
-        <form.Field name="wentWell">
-          {(field) => <TextField field={field} id="went-well" label="What went well (optional)" multiline rows={2} maxLength={500} />}
-        </form.Field>
-        <form.Field name="improvement" validators={{ onChange: requiredText("one improvement"), onBlur: requiredText("one improvement") }}>
-          {(field) => <TextField field={field} id="improve" label="One improvement for next sprint (required)" multiline rows={2} maxLength={500} />}
-        </form.Field>
+        <TextField field={form.field("wentWell")} id="went-well" label="What went well (optional)" multiline rows={2} maxLength={500} />
+        <TextField field={form.field("improvement")} id="improve" label="One improvement for next sprint (required)" multiline rows={2} maxLength={500} />
 
         <Ticket tone="accent" className="on-accent" stub="EXIT" as="section" aria-label="Exit ticket">
           <div style={{ display: "grid", gap: SPACE[3] }}>
@@ -71,22 +63,13 @@ export function Retro({ code, team, me, mission, myReflection }: PhaseProps) {
                 {mission.exitTicket.code ? <CodeBlock code={mission.exitTicket.code} /> : null}
               </div>
             ) : null}
-            <form.Field name="exitAnswer" validators={{ onChange: requiredText("an answer"), onBlur: requiredText("an answer") }}>
-              {(field) => <TextField field={field} id="exit-answer" label="Your answer in one sentence (required)" multiline rows={2} maxLength={500} />}
-            </form.Field>
+            <TextField field={form.field("exitAnswer")} id="exit-answer" label="Your answer in one sentence (required)" multiline rows={2} maxLength={500} />
           </div>
         </Ticket>
 
-        <form.Subscribe selector={(s) => s.values}>
-          {(v) => {
-            const missing = [!v.improvement.trim() && "one improvement", !v.exitAnswer.trim() && "exit ticket answer"].filter(Boolean) as string[];
-            return (
-              <SubmitRow disabled={missing.length > 0 || submit.isPending} missing={missing}>
-                <Send size={18} aria-hidden /> {submit.isPending ? "Sending..." : "Send to teacher"}
-              </SubmitRow>
-            );
-          }}
-        </form.Subscribe>
+        <SubmitRow disabled={missing.length > 0 || submit.isPending} missing={missing}>
+          <Send size={18} aria-hidden /> {submit.isPending ? "Sending..." : "Send to teacher"}
+        </SubmitRow>
         <ErrorLine message={submit.error?.message} />
       </form>
     </Panel>

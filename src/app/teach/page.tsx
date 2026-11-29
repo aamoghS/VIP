@@ -3,7 +3,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useForm } from "@tanstack/react-form";
 import { createColumnHelper, sortFn_alphanumeric, sortFn_basic, useTable } from "@tanstack/react-table";
 import {
   Copy, Check, Play, FastForward, ClipboardList, RotateCcw, Download, Printer,
@@ -21,7 +20,7 @@ import { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
 import type { Phase, TeamId } from "@/lib/sprint/types";
 import {
   BAD, OK, Btn, ErrorLine, GROUND, HAIRLINE, INK, INK2, MONO, Panel, ProgressBar, ScrollFade, SPACE, STEP, SubmitRow, SURFACE,
-  TextField, TICKET, cardTitle, heading, hint, pts, requiredText, sprintCss,
+  TextField, TICKET, cardTitle, heading, hint, pts, requiredText, sprintCss, useFields,
 } from "@/app/build/ui";
 import { SortableTable, tableFeaturesSorted } from "./DataTable";
 
@@ -105,39 +104,24 @@ function Landing({ onOpen }: { onOpen: (code: string) => void }) {
   const create = api.room.create.useMutation({
     onSuccess: (res) => onOpen(res.code),
   });
-  const form = useForm({
-    defaultValues: { className: "" },
-    onSubmit: async ({ value }) => {
-      await create.mutateAsync({ className: value.className.trim() }).catch(() => undefined);
-    },
-  });
+  const form = useFields({ className: "" }, { className: requiredText("a class name") });
+  const missing = form.values.className.trim() ? [] : ["a class name"];
 
   return (
     <div style={{ display: "grid", gap: SPACE[6], maxWidth: 720 }}>
       <Panel>
         <h2 style={heading}>Create a room</h2>
         <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            void form.handleSubmit();
-          }}
+          onSubmit={form.submit(async (value) => {
+            await create.mutateAsync({ className: value.className.trim() }).catch(() => undefined);
+          })}
           style={{ display: "grid", gap: SPACE[4], marginTop: SPACE[4] }}
         >
-          <form.Field name="className" validators={{ onChange: requiredText("a class name"), onBlur: requiredText("a class name") }}>
-            {(field) => <TextField field={field} id="class-name" label="Class name" maxLength={40} help="For example: Period 3 Intro Python" />}
-          </form.Field>
-          <form.Subscribe selector={(s) => s.values.className}>
-            {(name) => {
-              const missing = name.trim() ? [] : ["a class name"];
-              return (
-                <SubmitRow disabled={missing.length > 0 || create.isPending} missing={missing}>
-                  {create.isPending ? <Loader2 size={18} aria-hidden="true" /> : <DoorOpen size={18} aria-hidden="true" />}
-                  {create.isPending ? "Creating..." : "Create room"}
-                </SubmitRow>
-              );
-            }}
-          </form.Subscribe>
+          <TextField field={form.field("className")} id="class-name" label="Class name" maxLength={40} help="For example: Period 3 Intro Python" />
+          <SubmitRow disabled={missing.length > 0 || create.isPending} missing={missing}>
+            {create.isPending ? <Loader2 size={18} aria-hidden="true" /> : <DoorOpen size={18} aria-hidden="true" />}
+            {create.isPending ? "Creating..." : "Create room"}
+          </SubmitRow>
           <ErrorLine message={create.error?.message} />
         </form>
       </Panel>

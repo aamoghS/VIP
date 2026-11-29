@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useForm } from "@tanstack/react-form";
 import { Send, Timer } from "lucide-react";
 import { api } from "@/trpc/react";
 import { Ticket } from "@/components/Ticket";
 import { RichText } from "@/components/RichText";
-import { ErrorLine, MONO, Panel, SPACE, STEP, SubmitRow, TextField, heading, hint, requiredText } from "./ui";
+import { ErrorLine, MONO, Panel, SPACE, STEP, SubmitRow, TextField, heading, hint, requiredText, useFields } from "./ui";
 import type { PhaseProps } from "./phaseProps";
 
 function Countdown() {
@@ -34,12 +33,7 @@ export function Standup({ code, team, state, mission, refresh }: PhaseProps) {
       setTimeout(refresh, 300);
     },
   });
-  const form = useForm({
-    defaultValues: { note: "" },
-    onSubmit: async ({ value }) => {
-      await pass.mutateAsync({ code, note: value.note.trim() }).catch(() => undefined);
-    },
-  });
+  const form = useFields({ note: "" }, { note: requiredText("a note") });
 
   if (team !== "A") {
     return (
@@ -60,26 +54,15 @@ export function Standup({ code, team, state, mission, refresh }: PhaseProps) {
       <p style={{ ...hint, fontSize: STEP.s0, margin: `${SPACE[2]} 0 ${SPACE[4]}` }}>Scrum Master: write the stand-up note for Team B. Say what we finished and what to watch for.</p>
       <Countdown />
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          void form.handleSubmit();
-        }}
+        onSubmit={form.submit(async (value) => {
+          await pass.mutateAsync({ code, note: value.note.trim() }).catch(() => undefined);
+        })}
         style={{ display: "grid", gap: SPACE[4] }}
       >
-        <form.Field name="note" validators={{ onChange: requiredText("a note"), onBlur: requiredText("a note") }}>
-          {(field) => <TextField field={field} id="baton-note" label="Baton note" multiline rows={5} maxLength={500} counter />}
-        </form.Field>
-        <form.Subscribe selector={(s) => s.values.note}>
-          {(note) => {
-            const missing = note.trim() ? [] : ["a note"];
-            return (
-              <SubmitRow disabled={missing.length > 0 || pass.isPending} missing={missing}>
-                <Send size={18} aria-hidden /> {pass.isPending ? "Passing..." : "Pass baton"}
-              </SubmitRow>
-            );
-          }}
-        </form.Subscribe>
+        <TextField field={form.field("note")} id="baton-note" label="Baton note" multiline rows={5} maxLength={500} counter />
+        <SubmitRow disabled={!form.values.note.trim() || pass.isPending} missing={form.values.note.trim() ? [] : ["a note"]}>
+          <Send size={18} aria-hidden /> {pass.isPending ? "Passing..." : "Pass baton"}
+        </SubmitRow>
         <ErrorLine message={pass.error?.message} />
       </form>
     </Ticket>

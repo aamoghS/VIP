@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, Lock } from "lucide-react";
 import { AlertTriangle } from "lucide-react";
 
@@ -295,9 +295,9 @@ export function Badge({ children, mono }: { children: ReactNode; mono?: boolean 
   );
 }
 
-/* ---------- TanStack Form field ---------- */
+/* ---------- form fields ---------- */
 
-/** The slice of a TanStack Form field the inputs need. */
+/** What the inputs need from a field (see `useFields`). */
 export type FieldLike = {
   name: string;
   state: { value: string; meta: { errors: unknown[]; isTouched: boolean } };
@@ -309,6 +309,43 @@ const errorText = (e: unknown) => (typeof e === "string" ? e : e && typeof e ===
 
 function fieldErrors(field: Pick<FieldLike, "state">): string[] {
   return field.state.meta.isTouched ? field.state.meta.errors.map(errorText).filter(Boolean) : [];
+}
+
+/** Plain-state text fields: values and touched flags in state, validation derived at render (errors show once touched). */
+export function useFields<K extends string>(
+  initial: Record<K, string>,
+  validators: Partial<Record<K, (value: string) => string | undefined>> = {},
+  onChange?: () => void,
+) {
+  const [values, setValues] = useState(initial);
+  const [touched, setTouched] = useState<Partial<Record<K, boolean>>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const error = (name: K) => validators[name]?.(values[name]);
+  const touch = (name: K) => setTouched((t) => ({ ...t, [name]: true }));
+  const field = (name: K): FieldLike => ({
+    name,
+    state: { value: values[name], meta: { errors: [error(name)].filter(Boolean), isTouched: !!touched[name] } },
+    handleChange: (v) => {
+      setValues((s) => ({ ...s, [name]: v }));
+      touch(name);
+      onChange?.();
+    },
+    handleBlur: () => touch(name),
+  });
+  /** Form onSubmit: shows every error, and runs `run` only when all fields are valid. */
+  const submit = (run: (values: Record<K, string>) => Promise<void> | void) => async (e: FormEvent) => {
+    e.preventDefault();
+    const names = Object.keys(values) as K[];
+    setTouched(Object.fromEntries(names.map((n) => [n, true])) as Record<K, boolean>);
+    if (names.some(error)) return;
+    setSubmitting(true);
+    try {
+      await run(values);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  return { values, field, submit, submitting };
 }
 
 export function TextField({
@@ -417,6 +454,6 @@ export function SubmitRow({
   );
 }
 
-export const requiredText = (what: string) => ({ value }: { value: string }) => (value.trim() ? undefined : `Enter ${what}.`);
+export const requiredText = (what: string) => (value: string) => (value.trim() ? undefined : `Enter ${what}.`);
 
 export { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
