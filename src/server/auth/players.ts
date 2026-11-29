@@ -5,6 +5,7 @@ import { env } from "@/env";
 import { getDb } from "@/server/db";
 import { players, sessions, type Role } from "@/server/db/schema";
 import { mergeProgress } from "./mergeProgress";
+import { LIMITED_MESSAGE, clearFailures, isLimited, recordFailure } from "./rateLimit";
 import { emptyProgress, readProgress } from "./progressShape";
 
 export const SESSION_COOKIE = "vip_session";
@@ -90,14 +91,20 @@ export async function currentPlayerId() {
   return row?.id ?? null;
 }
 
-export async function signUp(name: string, password: string, progress: PlayerProgress, role: Role = "student", teacherCode = "") {
+export async function signUp(name: string, password: string, progress: PlayerProgress, role: Role = "student", teacherCode = "", ip = "unknown") {
   const display = nameKey(name);
   if (display.length < 2 || display.length > 24) return { error: "Use a name, 2 to 24 characters." };
   if (password.length < 4 || password.length > 72) return { error: "Password needs at least 4 characters." };
   if (role === "teacher") {
     const expected = env.TEACHER_CODE?.trim();
     if (!expected) return { error: "Teacher sign-up is closed." };
-    if (!sameCode(teacherCode, expected)) return { error: "That teacher code is not right." };
+    const bucket = `teacher-code:${ip}`;
+    if (await isLimited(bucket)) return { error: LIMITED_MESSAGE, limited: true };
+    if (!sameCode(teacherCode, expected)) {
+      await recordFailure(bucket);
+      return { error: "That teacher code is not right." };
+    }
+    await clearFailures(bucket);
   }
   const id = randomUUID();
   try {
@@ -122,12 +129,18 @@ export async function signUp(name: string, password: string, progress: PlayerPro
 export async function signIn(name: string, password: string) {
   const display = nameKey(name);
   if (!display || !password) return { error: "Name and password." };
+  const bucket = `signin:${display.toLowerCase()}`;
+  if (await isLimited(bucket)) return { error: LIMITED_MESSAGE, limited: true };
   const [row] = await getDb()
     .select()
     .from(players)
     .where(eq(players.nameKey, display.toLowerCase()))
     .limit(1);
-  if (!row || !checkPassword(password, row.passwordHash)) return { error: "Wrong name or password." };
+  if (!row || !checkPassword(password, row.passwordHash)) {
+    await recordFailure(bucket);
+    return { error: "Wrong name or password." };
+  }
+  await clearFailures(bucket);
   await setSession(row.id);
   return { name: row.name, role: row.role, progress: readProgress(row.progress) };
 }
