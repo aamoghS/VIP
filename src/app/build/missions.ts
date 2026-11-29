@@ -486,7 +486,7 @@ export const MISSIONS: SprintMission[] = [
         {
           title: "Find where the count goes wrong",
           story: "As the On-call team, we need a way to see the count change step by step, so that we find the exact line where it goes wrong.",
-          prompt: "attendance_count is 12 when only 5 people signed in. What is the fastest way to find out why?",
+          prompt: "attendance_count is 12 when only 11 people signed in. What is the fastest way to find out why?",
           objective: 3,
           points: 2,
           options: [
@@ -552,8 +552,8 @@ export const MISSIONS: SprintMission[] = [
           points: 3,
           code: "attendance_count = 1\nfor person in range(5):\n    attendance_count += 1",
           traceKey: { "1:attendance_count": "1", "2:person": "0, 1, 2, 3, 4", "3:attendance_count": "2, 3, 4, 5, 6" },
-          options: ["10", "11", "12", "13"],
-          answer: "12",
+          options: ["4", "5", "6", "7"],
+          answer: "6",
           explanation: "The count starts at 1 instead of 0. The loop adds 1 for each of the 5 people, so 1 + 5 = 6. The bug is the starting value, not the loop.",
         },
         {
