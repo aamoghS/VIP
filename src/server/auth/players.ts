@@ -5,6 +5,7 @@ import { env } from "@/env";
 import { getDb } from "@/server/db";
 import { players, sessions, type Role } from "@/server/db/schema";
 import { mergeProgress } from "./mergeProgress";
+import { emptyProgress, readProgress } from "./progressShape";
 
 export const SESSION_COOKIE = "vip_session";
 const COOKIE = SESSION_COOKIE;
@@ -18,16 +19,6 @@ export type PlayerProgress = {
   topicStats: Record<string, { attempted: number; correct: number }>;
   explanations: { topic: string; text: string }[];
 };
-
-const emptyProgress = (): PlayerProgress => ({
-  xp: 0,
-  unlockedItems: [],
-  sprintStage: 1,
-  questionsSolved: 0,
-  teamMissionsCompleted: 0,
-  topicStats: {},
-  explanations: [],
-});
 
 function hashPassword(password: string) {
   const salt = randomBytes(16).toString("hex");
@@ -52,25 +43,6 @@ function sameCode(given: string, expected: string) {
 
 function nameKey(name: string) {
   return name.trim().replace(/\s+/g, " ");
-}
-
-/** Keeps only object elements, so a null or junk entry cannot break the merge for every later save. */
-function objects<T>(list: unknown): T[] {
-  return Array.isArray(list) ? list.filter((item) => item && typeof item === "object") : [];
-}
-
-function readProgress(value: unknown): PlayerProgress {
-  if (!value || typeof value !== "object") return emptyProgress();
-  const row = value as Partial<PlayerProgress>;
-  return {
-    xp: Number.isFinite(row.xp) ? Number(row.xp) : 0,
-    unlockedItems: objects(row.unlockedItems),
-    sprintStage: Number.isFinite(row.sprintStage) ? Number(row.sprintStage) : 1,
-    questionsSolved: Number.isFinite(row.questionsSolved) ? Number(row.questionsSolved) : 0,
-    teamMissionsCompleted: Number.isFinite(row.teamMissionsCompleted) ? Number(row.teamMissionsCompleted) : 0,
-    topicStats: row.topicStats && typeof row.topicStats === "object" ? row.topicStats : {},
-    explanations: objects(row.explanations),
-  };
 }
 
 const SESSION_MS = 60 * 60 * 24 * 30 * 1000;

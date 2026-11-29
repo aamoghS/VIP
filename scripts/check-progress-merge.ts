@@ -1,5 +1,6 @@
 // Pure logic checks, no DB: pnpm exec tsx scripts/check-progress-merge.ts
 import { mergeProgress } from "../src/server/auth/mergeProgress";
+import { MAX_EXPLANATION, readProgress } from "../src/server/auth/progressShape";
 import type { PlayerProgress } from "../src/server/auth/players";
 
 let failed = 0;
@@ -83,6 +84,30 @@ check("merging a copy with itself changes nothing", same(mergeProgress(full, ful
 const before = JSON.stringify([behind, full]);
 mergeProgress(behind, full);
 check("the inputs are not changed", JSON.stringify([behind, full]) === before);
+
+// readProgress caps
+const many = <T>(n: number, make: (i: number) => T) => Array.from({ length: n }, (_, i) => make(i));
+const capped = readProgress({
+  unlockedItems: many(250, (i) => item(`i${i}`)),
+  explanations: many(250, (i) => ({ topic: `t${i}`, text: "why" })),
+  topicStats: Object.fromEntries(many(250, (i) => [`t${i}`, { attempted: 1, correct: 1 }])),
+});
+check("lists and topics are cut to 200", capped.unlockedItems.length === 200 && capped.explanations.length === 200 && Object.keys(capped.topicStats).length === 200);
+const long = readProgress({
+  unlockedItems: [item("x".repeat(101)), { id: "a", name: "A", icon: 5 }, item("ok")],
+  explanations: [
+    { topic: "t".repeat(101), text: "why" },
+    { topic: "loops", text: "x".repeat(MAX_EXPLANATION + 1) },
+    { topic: "logic", text: 7 },
+    { topic: "kept", text: "x".repeat(MAX_EXPLANATION) },
+  ],
+  topicStats: { ["t".repeat(101)]: { attempted: 1, correct: 1 }, loops: 5, logic: { attempted: "x" }, ok: { attempted: 2, correct: 1 } },
+});
+check("items with a long or non-string field are dropped", long.unlockedItems.map((i) => i.id).join() === "ok");
+check("explanations with a long topic or non-string field are dropped", long.explanations.map((e) => e.topic).join() === "loops,kept");
+check("a long explanation is cut to the limit, not dropped", long.explanations[0]?.text.length === MAX_EXPLANATION);
+check("topicStats keep only short keys with object values", Object.keys(long.topicStats).sort().join() === "logic,ok" && same(long.topicStats.logic, { attempted: 0, correct: 0 }));
+check("a non-object comes back as empty progress", same(readProgress(null), progress()) && same(readProgress("x"), progress()));
 
 if (failed) {
   console.log(`${failed} FAILED`);

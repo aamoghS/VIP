@@ -334,6 +334,7 @@ function Toolbox() {
                             onChange={(e) => f.handleChange(e.target.value)}
                             onBlur={f.handleBlur}
                             rows={3}
+                            maxLength={2000}
                             style={{ width: '100%', padding: 'var(--space-3)', border: '2px solid var(--ink)', background: 'var(--surface)', borderRadius: 0, color: 'var(--ink)', resize: 'vertical' }}
                           />
                           {f.state.meta.isTouched && f.state.meta.errors[0] && (
