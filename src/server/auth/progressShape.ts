@@ -49,6 +49,10 @@ export function readProgress(value: unknown): PlayerProgress {
           return [topic, { attempted: count(attempted), correct: count(correct) }];
         }),
     ),
-    explanations: entries(row.explanations, (item) => text(item.topic, MAX_SHORT) && text(item.text, MAX_EXPLANATION)),
+    // A long explanation is cut, not dropped, so a student's older long answer is not lost.
+    explanations: entries<{ topic: string; text: string }>(
+      row.explanations,
+      (item) => text(item.topic, MAX_SHORT) && typeof item.text === "string",
+    ).map((e) => ({ topic: e.topic, text: e.text.slice(0, MAX_EXPLANATION) })),
   };
 }

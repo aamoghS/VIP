@@ -104,7 +104,8 @@ const long = readProgress({
   topicStats: { ["t".repeat(101)]: { attempted: 1, correct: 1 }, loops: 5, logic: { attempted: "x" }, ok: { attempted: 2, correct: 1 } },
 });
 check("items with a long or non-string field are dropped", long.unlockedItems.map((i) => i.id).join() === "ok");
-check("explanations with a long or non-string field are dropped", long.explanations.map((e) => e.topic).join() === "kept");
+check("explanations with a long topic or non-string field are dropped", long.explanations.map((e) => e.topic).join() === "loops,kept");
+check("a long explanation is cut to the limit, not dropped", long.explanations[0]?.text.length === MAX_EXPLANATION);
 check("topicStats keep only short keys with object values", Object.keys(long.topicStats).sort().join() === "logic,ok" && same(long.topicStats.logic, { attempted: 0, correct: 0 }));
 check("a non-object comes back as empty progress", same(readProgress(null), progress()) && same(readProgress("x"), progress()));
 
