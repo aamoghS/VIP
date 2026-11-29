@@ -85,7 +85,9 @@ function PlanForm({
         </p>
         <p style={{ margin: 0, fontWeight: 700, display: "flex", gap: SPACE[2], alignItems: "center" }} role="status">
           {otherTeam.planned ? <CheckCircle2 size={18} aria-hidden /> : <Clock size={18} aria-hidden />}
-          Team {other(team)} ({otherTeam.name || "no name yet"}): {otherTeam.planned ? "Planned" : "Still planning"}
+          {otherTeam.joined
+            ? `Team ${other(team)} (${otherTeam.name || "no name yet"}): ${otherTeam.planned ? "Planned" : "Still planning"}`
+            : `Nobody has joined Team ${other(team)} yet. Work cannot start until someone does.`}
         </p>
       </Panel>
 

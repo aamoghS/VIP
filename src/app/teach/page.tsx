@@ -407,6 +407,7 @@ function Dashboard({ code }: { code: string }) {
         meta={
           <>
             Room <span style={mono}>{code}</span> · Round {state.round} · {PHASES[phaseIndex]?.label}
+            {data.mission ? <> · Mission: {data.mission.title}</> : null}
           </>
         }
         extra={[{ label: "All rooms", onClick: () => router.push("/teach"), icon: <ArrowLeft size={16} aria-hidden="true" /> }]}
@@ -531,11 +532,18 @@ const resultColumns = (withRound: boolean) =>
       id: "trace",
       header: "Trace",
       cell: (c) => {
-        const { traceChecked, traceMatched } = c.row.original;
+        const { traceChecked, traceMatched, result } = c.row.original;
         return traceChecked === null ? (
           <><span aria-hidden="true">-</span><span className="vh">no trace mat</span></>
         ) : (
-          <span style={{ ...mono, whiteSpace: "nowrap" }}>{traceMatched}/{traceChecked} cells</span>
+          <>
+            <span style={{ ...mono, whiteSpace: "nowrap" }}>{traceMatched}/{traceChecked} cells</span>
+            {result === "Correct" && traceMatched !== traceChecked ? (
+              <div style={{ display: "flex", gap: SPACE[1], alignItems: "center", fontWeight: 700, color: BAD }}>
+                <AlertTriangle size={16} aria-hidden="true" /> Right answer, mat has mistakes
+              </div>
+            ) : null}
+          </>
         );
       },
     }),
