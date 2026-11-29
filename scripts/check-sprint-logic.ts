@@ -1,7 +1,8 @@
 // Pure logic checks, no DB: pnpm exec tsx scripts/check-sprint-logic.ts
 import { MISSIONS } from "../src/app/build/missions";
 import { aggregate } from "../src/lib/sprint/aggregate";
-import { questionsFor, sprintBudgetMinutes, toPublicMission } from "../src/lib/sprint/mission";
+import { sprintBudgetMinutes } from "../src/lib/sprint/budget";
+import { questionsFor, toPublicMission } from "../src/lib/sprint/mission";
 import { ROLES, roleFor, rolesFor } from "../src/lib/sprint/roles";
 import * as s from "../src/lib/sprint/state";
 import { cellId, keyCells, traceLayout } from "../src/lib/sprint/trace";

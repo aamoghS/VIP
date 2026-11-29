@@ -17,7 +17,7 @@ import { RichText } from "@/components/RichText";
 import { useProgress } from "@/context/ProgressContext";
 import { STYLE_LABEL } from "@/lib/codeStyle";
 import { emptyTeams, velocity } from "@/lib/sprint/state";
-import { sprintBudgetMinutes } from "@/lib/sprint/mission";
+import { sprintBudgetMinutes } from "@/lib/sprint/budget";
 import { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
 import type { Phase, TeamId } from "@/lib/sprint/types";
 import {
