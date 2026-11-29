@@ -3,7 +3,6 @@
 import React, { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { LazyMotion, domAnimation, m, AnimatePresence } from "framer-motion";
 import { useProgress } from "@/context/ProgressContext";
 import { Ticket } from "@/components/Ticket";
 import { weakestTopic, type TopicStat } from "@/lib/practice/targeting";
@@ -84,11 +83,17 @@ function ConfettiPiece({ index }: { index: number }) {
     duration: 1 + Math.random(),
   }));
   return (
-    <m.div
-      initial={{ x: window.innerWidth / 2, y: window.innerHeight / 2, scale: 0 }}
-      animate={{ x: t.x, y: t.y, scale: 1, rotate: t.rotate }}
-      transition={{ duration: t.duration, ease: "easeOut" }}
-      style={{ position: 'absolute', width: 10, height: 10, borderRadius: '50%', background: ['var(--ink)', 'var(--ticket)', 'var(--ok)'][index % 3] }}
+    <div
+      className="confetti-piece"
+      style={{
+        '--cx': `${window.innerWidth / 2}px`,
+        '--cy': `${window.innerHeight / 2}px`,
+        '--tx': `${t.x}px`,
+        '--ty': `${t.y}px`,
+        '--rot': `${t.rotate}deg`,
+        animationDuration: `${t.duration}s`,
+        position: 'absolute', top: 0, left: 0, width: 10, height: 10, borderRadius: '50%', background: ['var(--ink)', 'var(--ticket)', 'var(--ok)'][index % 3],
+      } as React.CSSProperties}
     />
   );
 }
@@ -96,9 +101,7 @@ function ConfettiPiece({ index }: { index: number }) {
 export default function ToolboxPage() {
   return (
     <Suspense fallback={null}>
-      <LazyMotion features={domAnimation} strict>
-        <Toolbox />
-      </LazyMotion>
+      <Toolbox />
     </Suspense>
   );
 }
@@ -199,12 +202,9 @@ function Toolbox() {
   if (!authReady || isLoading) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', minHeight: '60vh', gap: '1.5rem' }}>
-        <m.div
-          animate={{ rotate: 360 }}
-          transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-        >
+        <div className="spin-slow">
           <Loader2 size={48} color="var(--ink)" />
-        </m.div>
+        </div>
         <p style={{ color: 'var(--ink-2)' }}>Loading your question</p>
       </div>
     );
@@ -222,27 +222,18 @@ function Toolbox() {
         Change one line in your head, pick what happens, then say why.
       </p>
 
-      <AnimatePresence>
-        {showConfetti && (
-          <m.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            aria-hidden="true"
-            style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none', zIndex: 100 }}
-          >
-            {[...Array(20)].map((_, i) => (
-              <ConfettiPiece key={i} index={i} />
-            ))}
-          </m.div>
-        )}
-      </AnimatePresence>
+      {showConfetti && (
+        <div
+          aria-hidden="true"
+          style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, pointerEvents: 'none', zIndex: 100 }}
+        >
+          {[...Array(20)].map((_, i) => (
+            <ConfettiPiece key={i} index={i} />
+          ))}
+        </div>
+      )}
 
-      <m.div
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-      >
+      <div className="fade-up">
         <Ticket tone="plain" stub={`Q ${answered + 1}`} stubNote={question.tier ? `${topicName} · Level ${question.tier}` : topicName}>
         <div style={{ padding: 'var(--space-2)' }}>
           <div style={{ marginBottom: 'var(--space-5)', fontSize: 'var(--step-1)', lineHeight: 1.5, letterSpacing: 0, fontWeight: 700 }}>
@@ -350,7 +341,7 @@ function Toolbox() {
           </div>
         </div>
         </Ticket>
-      </m.div>
+      </div>
     </div>
   );
 }
