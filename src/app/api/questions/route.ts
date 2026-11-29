@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   const level = Math.min(100, Math.max(1, Math.floor(count(search.get("level")) || 1)));
   const tier = practiceTier({ level, levelProgress: count(search.get("progress")), perf: targetTier({ attempted, correct }) });
 
-  const selected = pickQuestion({ topic, tier, exclude, style: codeStyleForLevel(level) });
+  const selected = pickQuestion({ topic, tier, exclude, style: codeStyleForLevel(level), maxTier: tier });
   if (!selected) {
     return NextResponse.json({ error: "No questions found for this topic." }, { status: 404 });
   }

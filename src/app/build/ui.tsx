@@ -251,28 +251,6 @@ export function ProgressBar({ done, total, label }: { done: number; total: numbe
   );
 }
 
-export function CodeBlock({ code }: { code: string }) {
-  return (
-    <pre
-      tabIndex={0}
-      aria-label="Python code"
-      style={{
-        background: "#1B2333",
-        color: "#f7fbfc",
-        fontVariantLigatures: "none",
-        padding: `${SPACE[3]} ${SPACE[4]}`,
-        fontFamily: MONO,
-        fontSize: STEP.s0,
-        lineHeight: 1.6,
-        overflowX: "auto",
-        margin: `${SPACE[3]} 0`,
-      }}
-    >
-      {code}
-    </pre>
-  );
-}
-
 /** Quiet badge (.badge): 1px ink border, no fill, no shadow. */
 export function Badge({ children, mono }: { children: ReactNode; mono?: boolean }) {
   return (

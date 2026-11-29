@@ -87,8 +87,8 @@ function Picker() {
   );
 }
 
-// A printed sheet is not tied to a room, so the teacher picks the style. Default: pseudocode with the Python under it.
-const parseStyle = (v: string | undefined): CodeStyle => (v === "pseudo" || v === "python" ? v : "both");
+// A printed sheet is not tied to a room, so the teacher picks the style. Default: pseudocode only, since new classes start at LV1.
+const parseStyle = (v: string | undefined): CodeStyle => (v === "both" || v === "python" ? v : "pseudo");
 
 function Sheets({ id, style }: { id: string; style: CodeStyle }) {
   const mission = getMission(id);

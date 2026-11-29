@@ -22,6 +22,6 @@ export function CodeView({ code, style }: { code: string; style: CodeStyle }) {
 }
 
 /** Shown once, above the first question a pseudocode student sees. */
-export function PseudoHint() {
-  return <p className="meta" data-testid="pseudo-hint" style={{ margin: "0 0 var(--space-3)" }}>{PSEUDO_HINT}</p>;
+export function PseudoHint({ text = PSEUDO_HINT }: { text?: string }) {
+  return <p className="meta" data-testid="pseudo-hint" style={{ margin: "0 0 var(--space-3)" }}>{text}</p>;
 }

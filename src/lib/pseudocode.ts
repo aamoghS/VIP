@@ -77,6 +77,8 @@ const withTail = (head: string, joiner: string, tail: string) => (tail ? `${head
 /** Pseudocode for `n - 1`: computed when n is a number, written out otherwise. */
 function lastBefore(end: string): string {
   if (INT.test(end)) return String(Number(end) - 1);
+  const plusOne = /^(.+?)\s*\+\s*1$/.exec(end); // range(n + 1): the last value is just n
+  if (plusOne) return expr(plusOne[1]);
   const e = expr(end);
   return SIMPLE.test(e) ? `${e} - 1` : `(${e}) - 1`;
 }
@@ -106,7 +108,14 @@ function forRange(v: string, args: string[]): string | null {
   return null;
 }
 
-const AUG = { "+": "ADD", "-": "SUBTRACT", "*": "MULTIPLY", "/": "DIVIDE" } as const;
+/** A DISPLAY argument; a comparison gets parentheses so "DISPLAY a is b" cannot read as a sentence. */
+function displayArg(arg: string): string {
+  const e = expr(arg);
+  const compares = e.split(STRING).some((part, i) => i % 2 === 0 && /(?:\bis\b|<=|>=|<|>)/.test(part));
+  return compares ? `(${e})` : e;
+}
+
+const AUG ={ "+": "ADD", "-": "SUBTRACT", "*": "MULTIPLY", "/": "DIVIDE" } as const;
 
 /** One statement without its indentation. */
 function statement(body: string): string {
@@ -114,7 +123,7 @@ function statement(body: string): string {
 
   if ((m = /^def\s+(\w+)\s*\((.*)\)\s*:\s*$/.exec(body))) return `DEFINE ${m[1]}(${m[2]})`;
   if ((m = /^return(?:\s+(.*))?$/.exec(body))) return m[1] ? `RETURN ${expr(m[1])}` : "RETURN";
-  if ((m = /^print\s*\((.*)\)$/.exec(body))) return m[1].trim() ? `DISPLAY ${splitArgs(m[1]).map(expr).join(", ")}` : "DISPLAY";
+  if ((m = /^print\s*\((.*)\)$/.exec(body))) return m[1].trim() ? `DISPLAY ${splitArgs(m[1]).map(displayArg).join(", ")}` : "DISPLAY";
   if (body === "break") return "STOP THE LOOP";
   if (body === "continue") return "SKIP TO THE NEXT TURN";
   if (body === "pass") return "DO NOTHING";
@@ -154,11 +163,25 @@ function statement(body: string): string {
   return body;
 }
 
+/** Split a trailing `# comment` off a line of code (a # inside a string is not a comment). */
+function splitComment(s: string): [string, string] {
+  let quote = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === "\\") i++;
+      else if (ch === quote) quote = "";
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "#") return [s.slice(0, i).trim(), s.slice(i)];
+  }
+  return [s, ""];
+}
+
 function line(raw: string): string {
   const indent = /^\s*/.exec(raw)?.[0] ?? "";
-  const body = raw.trim();
-  if (!body || body.startsWith("#")) return raw;
-  return indent + statement(body);
+  const [code, comment] = splitComment(raw.trim());
+  if (!code) return raw;
+  return indent + statement(code) + (comment ? `  ${comment}` : "");
 }
 
 /** Python to pseudocode, line for line: the output has the same number of lines and the same indentation. */
@@ -213,7 +236,18 @@ export function pseudoOption(option: string): string {
   const t = option.trim();
   if (KEYWORD_LINE.test(t) || PRINT_LINE.test(t) || (ASSIGN_LINE.test(t) && !WORD_RUN.test(t))) return toPseudocode(t);
   if (/[=!]=/.test(t) && !WORD_RUN.test(t)) return expr(t);
-  return option;
+  return truthWords(option);
+}
+
+/** True / False / None as TRUE / FALSE / NOTHING, so every option reads the same way. */
+function truthWords(s: string): string {
+  return outsideStrings(s, (c) => c.replace(/\bTrue\b/g, "TRUE").replace(/\bFalse\b/g, "FALSE").replace(/\bNone\b/g, "NOTHING"));
+}
+
+/** An explanation for a pseudocode student: when it quotes Python syntax, say it is Python. */
+export function pseudoExplain(text: string): string {
+  if (/^(?:In )?Python\b/.test(text) || !/`|\brange\s*\(|==|[-+*/]=|\bprint\s*\(|\belif\b|\bdef\b/.test(text)) return text;
+  return `In Python, ${/^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text}`;
 }
 
 /** Python-only syntax. Anything this finds in text a student reads has not been turned into pseudocode. */
@@ -232,6 +266,8 @@ const PYTHON_MARKERS: [string, RegExp][] = [
   ["None", /\bNone\b/],
   ["in range", /\bfor\s+\w+\s+in\b/],
   ["int(", /\b(?:int|float|str)\s*\(/],
+  ["f-string", /\bf["']/],
+  ["end=", /\bend\s*=/],
 ];
 
 /** Markers that only mean Python on a line of code; in prose a trailing colon or a leading "if" is just English. */

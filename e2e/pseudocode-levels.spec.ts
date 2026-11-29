@@ -166,6 +166,7 @@ test("sprint: a team gets the style of its lowest-level member, and the mat stil
 
   // Team A: LV1 + LV7 is pseudocode for both seats. The hint shows on the first story only.
   const stories = MISSION.groupA.questions;
+  const variantSeen: string[] = [];
   for (let i = 0; i < stories.length; i++) {
     const q = stories[i];
     for (const s of [a1, a2]) await expect(s.page.getByRole("heading", { level: 2, name: q.title })).toBeVisible();
@@ -182,9 +183,15 @@ test("sprint: a team gets the style of its lowest-level member, and the mat stil
       expect(pythonResidue(await mat.allInnerTexts().then((x) => x.join("\n").replace(/^\d+\n/gm, "")))).toEqual([]);
       for (const c of matFor(q.code, q.traceKey)) await a1.page.getByLabel(`line ${c.row}, ${c.variable}`, { exact: true }).fill(c.value);
     }
-    // Options that are Python statements read as pseudocode; the answer is still the Python option behind it.
-    if (q.options.some((o) => /^remaining_seats = 120$/.test(o))) {
-      await expect(a1.page.getByRole("radio", { name: "SET remaining_seats TO 120" })).toBeVisible();
+    // A story with a pseudocode variant shows exactly its options, all in pseudocode, on both seats; the right one checks as Correct.
+    if (q.pseudo) {
+      for (const page of [a1.page, a2.page]) {
+        await expect(page.getByRole("radiogroup").getByRole("radio")).toHaveCount(q.pseudo.options.length);
+        for (const o of q.pseudo.options) await expect(page.getByRole("radio", { name: o, exact: true })).toBeVisible();
+        await expect(page.getByRole("radiogroup")).not.toContainText("int remaining_seats");
+        await expect(page.getByRole("radiogroup")).not.toContainText("==");
+      }
+      variantSeen.push(q.title ?? "");
     }
     await a1.page.getByRole("radiogroup").getByRole("radio").nth(q.options.indexOf(q.answer)).check();
     await a1.page.getByLabel(/Why\? Write your reason/).fill(`Team A reason for story ${i + 1}: it follows the code.`);
@@ -194,6 +201,7 @@ test("sprint: a team gets the style of its lowest-level member, and the mat stil
     await a1.page.getByRole("button", { name: "Mark done" }).click();
   }
 
+  expect(variantSeen).toContain("Store seats in a variable");
   await expect(a1.page.getByRole("heading", { name: "Stand-up and baton card" })).toBeVisible();
   await a1.page.getByLabel("Baton note").fill("Seat count is on line 3.");
   await a1.page.getByRole("button", { name: "Pass baton" }).click();

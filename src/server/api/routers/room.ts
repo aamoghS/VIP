@@ -1,11 +1,12 @@
 import { randomInt } from "node:crypto";
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { MISSIONS } from "@/app/build/missions";
-import { levelFromProgress } from "@/lib/level";
+import { teamCodeStyle } from "@/lib/codeStyle";
+import { getLevelFromXp } from "@/lib/level";
 import { aggregate } from "@/lib/sprint/aggregate";
-import { getMission, questionsFor, storyTitle, toPublicMission } from "@/lib/sprint/mission";
+import { getMission, judgeAnswer, questionsFor, storyTitle, toPublicMission } from "@/lib/sprint/mission";
 import * as sprint from "@/lib/sprint/state";
 import { SprintError } from "@/lib/sprint/state";
 import { traceLayout } from "@/lib/sprint/trace";
@@ -130,7 +131,7 @@ function storyText(r: typeof storyResults.$inferSelect) {
 
 async function membersOf(roomCode: string) {
   return getDb()
-    .select({ name: players.name, team: roomMembers.team, seat: roomMembers.seat, playerId: roomMembers.playerId, progress: players.progress })
+    .select({ name: players.name, team: roomMembers.team, seat: roomMembers.seat, playerId: roomMembers.playerId, xp: sql<string | null>`${players.progress}->>'xp'` })
     .from(roomMembers)
     .innerJoin(players, eq(players.id, roomMembers.playerId))
     .where(eq(roomMembers.roomCode, roomCode))
@@ -147,7 +148,7 @@ function checkedStory(room: Room, team: TeamId) {
   const storyIndex = stories.findIndex((s) => s.status === "doing");
   const question = mission && storyIndex >= 0 ? questionsFor(mission, team)[storyIndex] : undefined;
   if (!question || stories[storyIndex].answer === null) return null;
-  return { storyIndex, explanation: question.explanation, traceCheck: checkStoryTrace(question, stories[storyIndex].trace) };
+  return { storyIndex, explanation: judgeAnswer(question, stories[storyIndex].answer ?? "").explanation, traceCheck: checkStoryTrace(question, stories[storyIndex].trace) };
 }
 
 async function view(room: Room, viewer: SessionPlayer) {
@@ -162,7 +163,12 @@ async function view(room: Room, viewer: SessionPlayer) {
   ]);
   const mine = all.find((m) => m.playerId === viewer.id);
   return {
-    members: all.map(({ name, team, seat, progress }) => ({ name, team: team as TeamId, seat, level: levelFromProgress(progress) })),
+    members: all.map(({ name, team, seat }) => ({ name, team: team as TeamId, seat })),
+    // Each team's code style comes from its lowest-level member. Only the style leaves the server, not anyone's level.
+    codeStyles: {
+      A: teamCodeStyle(all.filter((m) => m.team === "A").map((m) => getLevelFromXp(Number(m.xp)))),
+      B: teamCodeStyle(all.filter((m) => m.team === "B").map((m) => getLevelFromXp(Number(m.xp)))),
+    },
     me: mine ? { team: mine.team as TeamId, seat: mine.seat } : null,
     checked: mine ? checkedStory(room, mine.team as TeamId) : null,
     code: room.code,
@@ -360,18 +366,19 @@ export const roomRouter = createTRPCRouter({
         async ({ room, state }) => {
           const question = questionsFor(missionOf(room), input.team)[input.storyIndex];
           if (!question) throw bad("No such story.");
-          if (!question.options.includes(input.answer)) throw bad("Pick one of the options.");
+          const verdict = judgeAnswer(question, input.answer);
+          if (!verdict.valid) throw bad("Pick one of the options.");
           const next = sprint.recordAnswer(
             state,
             input.team,
             input.storyIndex,
-            { answer: input.answer, correct: input.answer === question.answer, reason: input.reason, trace: input.trace },
+            { answer: input.answer, correct: verdict.correct, reason: input.reason, trace: input.trace },
             traceShape(question.code),
           );
           // The first check locks the answer and the mat, so report the stored result.
           const stored = next.teams[input.team].stories[input.storyIndex];
           const traceCheck = checkStoryTrace(question, stored.trace);
-          return { state: next, out: { correct: stored.correct === true, explanation: question.explanation, traceCheck, state: next } };
+          return { state: next, out: { correct: stored.correct === true, explanation: judgeAnswer(question, stored.answer ?? input.answer).explanation, traceCheck, state: next } };
         },
         asMember(ctx.player, input.team),
       ),

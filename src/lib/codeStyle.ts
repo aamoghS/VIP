@@ -24,4 +24,7 @@ export const STYLE_LABEL: Record<CodeStyle, string> = {
   python: "Python",
 };
 
+/** In a sprint the whole team sees one style, so the hint says that instead of promising Python later. */
+export const TEAM_PSEUDO_HINT = "Your team sees pseudocode so everyone can follow.";
+
 export const PSEUDO_HINT = "This is pseudocode: plain-English steps a computer follows. You'll see real Python as you level up.";

@@ -74,7 +74,8 @@ assert.equal(practiceTier({ level: 2, levelProgress: 80, perf: 1 }, always), 1, 
 
 const asLevel = (level: number, perf: Tier, levelProgress = 0) => {
   const topic = TOPICS[Math.floor(Math.random() * TOPICS.length)];
-  const q = pick({ topic, tier: practiceTier({ level, levelProgress, perf }), style: codeStyleForLevel(level) });
+  const tier = practiceTier({ level, levelProgress, perf });
+  const q = pick({ topic, tier, style: codeStyleForLevel(level), maxTier: tier });
   return { topic, q, tier: tierOf(findQuestion(q.id)!) };
 };
 for (let i = 0; i < 600; i++) {
@@ -90,6 +91,18 @@ assert(hard / N >= 0.85, `LV5+ should get mostly tier 2-3 (got ${hard}/${N})`);
 for (let level = 1; level <= 10; level++) {
   for (const topic of TOPICS) for (const perf of [1, 2, 3] as Tier[]) {
     assert(pickQuestion({ topic, tier: practiceTier({ level, levelProgress: 99, perf }), style: codeStyleForLevel(level) }), `empty pool at LV${level} ${topic}`);
+  }
+}
+
+// The ceiling holds as seen questions pile up: a LV1 student who has seen every tier 1 question repeats one, never jumps to tier 3.
+for (const topic of TOPICS) {
+  for (const level of [1, 2]) {
+    const seen: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const q = pick({ topic, tier: 1, maxTier: 1, style: codeStyleForLevel(level), exclude: seen.slice(-50) });
+      assert.equal(tierOf(findQuestion(q.id)!), 1, `${topic} LV${level}: pick ${i + 1} left tier 1`);
+      seen.push(q.id);
+    }
   }
 }
 

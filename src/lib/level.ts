@@ -23,9 +23,3 @@ export function xpAtStartOfLevel(level: number): number {
   for (let i = 1; i < level; i++) sum += getXpForLevel(i);
   return sum;
 }
-
-/** Level for a saved progress blob (players.progress), 1 when xp is missing or not a number. */
-export function levelFromProgress(progress: unknown): number {
-  const xp = (progress as { xp?: unknown } | null)?.xp;
-  return getLevelFromXp(typeof xp === "number" ? xp : 0);
-}

@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CheckCircle2, ChevronDown, Circle, ClipboardCheck, Flag, XCircle } from "lucide-react";
 import { OptionText, PromptWithCode, RichText } from "@/components/RichText";
 import { CodeView, PseudoHint } from "@/components/CodeView";
-import { teamCodeStyle } from "@/lib/codeStyle";
-import { pseudoInline, pseudoOption, toPseudocode } from "@/lib/pseudocode";
+import { TEAM_PSEUDO_HINT, type CodeStyle } from "@/lib/codeStyle";
+import { pseudoExplain, pseudoInline, pseudoOption, toPseudocode } from "@/lib/pseudocode";
 import { api } from "@/trpc/react";
 import { ROLE_DUTIES, rolesFor } from "@/lib/sprint/roles";
 import { cellId } from "@/lib/sprint/trace";
@@ -26,6 +26,7 @@ type Props = {
   total: number;
   estimate?: number;
   members: Member[];
+  codeStyle: CodeStyle;
   mySeat: number;
   onChanged: () => void;
 };
@@ -41,10 +42,16 @@ function emptyMat(story: PublicStory): string[][] {
   return t.lines.map(() => t.variables.map(() => ""));
 }
 
-export function StoryCard({ code, team, story, storyState, checked, total, estimate, members, mySeat, onChanged }: Props) {
+export function StoryCard({ code, team, story, storyState, checked, total, estimate, members, codeStyle, mySeat, onChanged }: Props) {
   const mat = story.trace && story.trace.variables.length > 0 ? story.trace : null;
-  // The team sees the style of its lowest-level member; the answers and the trace key are still checked against the Python.
-  const style = teamCodeStyle(members.map((m) => m.level));
+  // The server picks the style from the team's lowest-level member; the trace key is still checked against the Python.
+  const style = codeStyle;
+  const variant = style === "pseudo" ? story.pseudo : undefined;
+  const promptText = variant?.prompt ?? (style === "pseudo" ? pseudoInline(story.prompt) : story.prompt);
+  // A pseudocode variant submits the wording it shows. Otherwise a pseudocode team sees the Python options as pseudocode but submits the Python.
+  const options = variant
+    ? variant.options.map((o) => ({ value: o, label: o }))
+    : story.options.map((o) => ({ value: o, label: style === "pseudo" ? pseudoOption(o) : o }));
   const [draftAnswer, setAnswer] = useState(storyState.answer ?? "");
   const [draftReason, setReason] = useState(storyState.reason);
   const [draftTrace, setTrace] = useState<string[][]>(() => {
@@ -178,8 +185,8 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
       </ul>
       <p style={{ ...hint, margin: `0 0 ${SPACE[5]}` }}>Use one team screen for the whole sprint: roles change who types, not which device, and a mat typed on another device is not sent.</p>
 
-      {style === "pseudo" && story.index === 0 ? <PseudoHint /> : null}
-      <div style={{ fontSize: STEP.s1up, lineHeight: 1.5, margin: `0 0 ${SPACE[3]}` }}><PromptWithCode text={style === "pseudo" ? pseudoInline(story.prompt) : story.prompt} style={style} /></div>
+      {style === "pseudo" && story.index === 0 ? <PseudoHint text={TEAM_PSEUDO_HINT} /> : null}
+      <div style={{ fontSize: STEP.s1up, lineHeight: 1.5, margin: `0 0 ${SPACE[3]}` }}><PromptWithCode text={promptText} style={style} /></div>
       {story.code && !mat ? <CodeView code={story.code} style={style} /> : null}
 
       {mat ? (
@@ -254,7 +261,7 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
       <fieldset style={{ border: "none", padding: 0, margin: `${SPACE[5]} 0` }}>
         <legend style={{ ...cardTitle, marginBottom: SPACE[2] }}>Reporter: pick the answer</legend>
         <div role="radiogroup" style={{ display: "grid", gap: SPACE[2] }}>
-          {story.options.map((opt) => {
+          {options.map(({ value: opt, label }) => {
             const picked = answer === opt;
             const mark = result && picked ? (result.correct ? OK : BAD) : null;
             return (
@@ -266,7 +273,7 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
                 }}
               >
                 <input type="radio" name={`answer-${story.index}`} value={opt} data-hit-expanded checked={picked} disabled={locked} onChange={() => { setTouched(true); setAnswer(opt); }} style={radioStyle} />
-                <span style={{ minWidth: 0, flex: 1 }}><OptionText text={style === "pseudo" ? pseudoOption(opt) : opt} /></span>
+                <span style={{ minWidth: 0, flex: 1 }}><OptionText text={label} /></span>
                 {mark ? (result?.correct ? <CheckCircle2 size={20} color={OK} aria-label="Correct" /> : <XCircle size={20} color={BAD} aria-label="Not quite" />) : null}
               </label>
             );
@@ -328,7 +335,7 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
               {result.correct ? <CheckCircle2 size={22} aria-hidden /> : <XCircle size={22} aria-hidden />}
               {result.correct ? "Correct" : "Not quite"}
             </div>
-            <p style={{ margin: `${SPACE[2]} 0 0`, lineHeight: 1.6 }}><RichText text={result.explanation} /></p>
+            <p style={{ margin: `${SPACE[2]} 0 0`, lineHeight: 1.6 }}><RichText text={style === "pseudo" ? pseudoExplain(result.explanation) : result.explanation} /></p>
             {result.traceCheck ? (
               <div style={{ marginTop: SPACE[4], paddingTop: SPACE[3], borderTop: HAIRLINE }}>
                 <div style={{ display: "flex", gap: SPACE[2], alignItems: "center", fontWeight: 700 }}>

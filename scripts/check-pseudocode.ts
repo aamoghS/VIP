@@ -2,7 +2,8 @@
 import { strict as assert } from "node:assert";
 import { MISSIONS } from "../src/app/build/missions";
 import { codeStyleForLevel, teamCodeStyle } from "../src/lib/codeStyle";
-import { pseudoOption, pythonResidue, splitPrompt, toPseudocode } from "../src/lib/pseudocode";
+import { pseudoExplain, pseudoOption, pythonResidue, splitPrompt, toPseudocode } from "../src/lib/pseudocode";
+import { judgeAnswer } from "../src/lib/sprint/mission";
 import { cellId, keyCells, traceLayout } from "../src/lib/sprint/trace";
 import { CRITICAL_THINKING_QUESTIONS, QUESTIONS } from "../src/server/questions/bank";
 
@@ -38,6 +39,11 @@ const T: [string, string][] = [
   ["x = len(items)", "SET x TO LENGTH OF items"],
   ["def double(n):", "DEFINE double(n)"],
   ["    return n * 2", "    RETURN n * 2"],
+  ["x = 1  # start", "SET x TO 1  # start"],
+  ['s = "a # b"', 'SET s TO "a # b"'],
+  ["for i in range(n + 1):", "FOR i FROM 0 TO n"],
+  ["print(a == b)", "DISPLAY (a is b)"],
+  ['print("Total:", total)', 'DISPLAY "Total:", total'],
   ["fold(item)", "fold(item)"],
   ["", ""],
   ["not valid python (((", "not valid python (((" ],
@@ -45,6 +51,13 @@ const T: [string, string][] = [
 for (const [py, want] of T) assert.equal(toPseudocode(py), want, `toPseudocode(${JSON.stringify(py)})`);
 assert.equal(toPseudocode("for i in range(5, 1):"), "FOR i FROM 5 TO 0, counting up (never runs)");
 assert.equal(toPseudocode(toPseudocode("x = 1")), "SET x TO 1", "an already translated line is left alone");
+
+assert.equal(pseudoOption("True"), "TRUE");
+assert.equal(pseudoOption("cell.has_cell_wall is True"), "cell.has_cell_wall is TRUE");
+assert.equal(pseudoOption("cell.has_cell_wall == True"), "cell.has_cell_wall is TRUE");
+assert.equal(pseudoExplain("range(1, 5) stops before 5."), "In Python, range(1, 5) stops before 5.");
+assert.equal(pseudoExplain("Use `x = 1` to store."), "In Python, use `x = 1` to store.");
+assert.equal(pseudoExplain("A loop repeats code."), "A loop repeats code.");
 
 // A block keeps its line count and every line's indentation.
 const block = "total = 0\nfor n in [2, 2, 2]:\n    if n > 1:\n        total += n\n\nprint(total)";
@@ -86,6 +99,27 @@ for (const m of MISSIONS) {
   }
   for (const q of [...m.groupA.questions, ...m.groupB.questions]) {
     for (const o of q.options) assert.equal(lines(pseudoOption(o)), 1);
+    // What a pseudocode team is shown must read the same way throughout: a pseudocode variant, or options that all translate.
+    if (q.pseudo) {
+      const p = q.pseudo;
+      assert.equal(p.options.length, q.options.length, `${m.id}/${q.title}: pseudo options count`);
+      assert.equal(p.options.indexOf(p.answer), q.options.indexOf(q.answer), `${m.id}/${q.title}: pseudo answer sits where the Python answer does`);
+      assert.equal(new Set(p.options).size, p.options.length, `${m.id}/${q.title}: duplicate pseudo options`);
+      assert(!q.options.includes(p.answer), `${m.id}/${q.title}: the pseudo answer equals a Python option`);
+      assert.deepEqual(pythonResidue([p.prompt ?? "", ...p.options, p.explanation].join("\n"), true), [], `${m.id}/${q.title}: Python in the pseudo wording`);
+      assert.equal(pseudoExplain(p.explanation), p.explanation, `${m.id}/${q.title}: pseudo explanation quotes Python syntax`);
+      const verdict = judgeAnswer(q, p.answer);
+      assert(verdict.valid && verdict.correct && verdict.explanation === p.explanation, `${m.id}/${q.title}: pseudo answer is not judged correct`);
+      for (const o of p.options) if (o !== p.answer) assert(!judgeAnswer(q, o).correct, `${m.id}/${q.title}: wrong pseudo option judged correct`);
+    } else {
+      const shown = q.options.map(pseudoOption);
+      const changed = shown.map((s, i) => s !== q.options[i] && !/^(TRUE|FALSE|NOTHING)$/.test(s));
+      const stillCode = shown.map((s, i) => !changed[i] && /(?<![<>!=])=(?!=)|:\s*$|^(if|while|for|def)\b/.test(s));
+      assert(!(changed.some(Boolean) && stillCode.some(Boolean)), `${m.id}/${q.title}: options mix pseudocode and Python: ${JSON.stringify(shown)}`);
+      // The word "Python" in an option is wording, not syntax; syntax is what pseudocode students must not meet.
+      assert.deepEqual(pythonResidue(shown.join("\n"), true).filter((r) => r !== "Python"), [],`${m.id}/${q.title}: Python left in options: ${JSON.stringify(shown)}`);
+    }
+    assert(judgeAnswer(q, q.answer).correct);
     if (!q.code) continue;
     stories++;
     const cells = new Set(keyCells(traceLayout(q.code)).map((c) => cellId(c.row, c.variable)));

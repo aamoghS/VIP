@@ -8,8 +8,8 @@ import { Ticket } from "@/components/Ticket";
 import { weakestTopic, type TopicStat } from "@/lib/practice/targeting";
 import { PromptWithCode, OptionText } from "@/components/RichText";
 import { PseudoHint } from "@/components/CodeView";
-import { codeStyleForLevel } from "@/lib/codeStyle";
-import { pseudoInline, pseudoOption } from "@/lib/pseudocode";
+import { codeStyleForLevel, type CodeStyle } from "@/lib/codeStyle";
+import { pseudoExplain, pseudoInline, pseudoOption } from "@/lib/pseudocode";
 import { CheckCircle, Lock, XCircle, Loader2, ArrowRight } from "lucide-react";
 
 type Question = {
@@ -19,6 +19,7 @@ type Question = {
   question: string;
   options: string[];
   tier?: number;
+  style: CodeStyle;
 };
 
 type EvaluationResult = {
@@ -60,9 +61,10 @@ async function fetchQuestion(urlTopic: string | null, topicStats: Record<string,
   if (seen.length) params.set("exclude", seen.slice(-50).join(","));
   const res = await fetch(`/api/questions?${params}`);
   if (!res.ok) throw new Error("Failed to fetch question");
-  const q: Question = await res.json();
+  const q: Omit<Question, "style"> = await res.json();
   writeSeen([...seen.filter((id) => id !== q.id), q.id]);
-  return q;
+  // The style is fixed with the question: leveling up mid-question must not swap the code under the student.
+  return { ...q, style: codeStyleForLevel(level) };
 }
 
 // Trophy icons as SVG components (no emojis in UI)
@@ -114,7 +116,6 @@ export default function ToolboxPage() {
 function Toolbox() {
   const topic = useSearchParams().get("topic");
   const { addXp, incrementQuestionsSolved, recordAnswer, saveExplanation, topicStats, authReady, currentLevel, levelProgress } = useProgress();
-  const style = codeStyleForLevel(currentLevel);
   const [attempts, setAttempts] = useState(0);
   const [answered, setAnswered] = useState(0);
 
@@ -137,6 +138,8 @@ function Toolbox() {
     staleTime: Infinity,
   });
 
+  const explain = (text: string) => (question?.style === "pseudo" ? pseudoExplain(text) : text);
+
   const evaluateMutation = useMutation({
     mutationFn: async ({ questionId, answer, attempt }: { questionId: number; answer: string; attempt: number }): Promise<EvaluationResult> => {
       const res = await fetch("/api/evaluate", {
@@ -157,7 +160,7 @@ function Toolbox() {
 
       if (data.isCorrect) {
         setEvalMessage("");
-        setReasoningText(data.reasoning || "");
+        setReasoningText(explain(data.reasoning || ""));
         setShowConfetti(true);
         addXp(100);
         incrementQuestionsSolved?.();
@@ -166,8 +169,10 @@ function Toolbox() {
         setAttempts(newAttempts);
 
         if (newAttempts >= 2) {
-          setEvalMessage(`The correct answer was: ${data.correctAnswer}`);
-          setReasoningText(data.reasoning || "");
+          // Name the answer the way the options were written: pseudocode students saw pseudocode.
+          const right = data.correctAnswer ?? "";
+          setEvalMessage(`The correct answer was: ${question?.style === "pseudo" ? pseudoOption(right) : right}`);
+          setReasoningText(explain(data.reasoning || ""));
         } else {
           setEvalMessage("Try again.");
           setReasoningText("");
@@ -218,6 +223,7 @@ function Toolbox() {
 
   if (!question) return <div className="page">Could not load a question. Reload the page to try again.</div>;
 
+  const style = question.style;
   const topicName = question.topic.charAt(0).toUpperCase() + question.topic.slice(1);
   const finished = evaluated && (isCorrect || attempts >= 2);
 

@@ -15,6 +15,7 @@ import { SignInGate, AccountHeader } from "@/components/SignInGate";
 import { Ticket } from "@/components/Ticket";
 import { RichText } from "@/components/RichText";
 import { useProgress } from "@/context/ProgressContext";
+import { STYLE_LABEL } from "@/lib/codeStyle";
 import { emptyTeams, velocity } from "@/lib/sprint/state";
 import { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
 import type { Phase, TeamId } from "@/lib/sprint/types";
@@ -461,6 +462,7 @@ function TeamsSection({ data, code, hero }: { data: DashboardData; code: string;
             <p style={{ margin: `${SPACE[2]} 0`, display: "flex", gap: SPACE[2], alignItems: "center", flexWrap: "wrap" }}>
               <Users size={18} aria-hidden="true" /> {t.joined ? "Joined" : "Not joined yet"} · {t.planned ? "Planned" : "Not planned"}
             </p>
+            <p style={{ ...hint, margin: `0 0 ${SPACE[2]}` }} data-testid={`code-style-${id}`}>Code shown as: {STYLE_LABEL[data.codeStyles[id]]} (set by the lowest level on the team)</p>
             {t.stories.length > 0 ? <ProgressBar done={done} total={t.stories.length} label={`Team ${id} progress`} /> : null}
             <p style={{ margin: `${SPACE[3]} 0 ${SPACE[1]}` }}><strong>Members:</strong>{members.length === 0 ? " None yet" : null}</p>
             {members.length > 0 ? (
