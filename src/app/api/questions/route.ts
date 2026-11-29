@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { targetTier } from "@/lib/practice/targeting";
+import { codeStyleForLevel } from "@/lib/codeStyle";
+import { practiceTier, targetTier } from "@/lib/practice/targeting";
 import { pickQuestion } from "@/server/questions/pick";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,11 @@ export async function GET(request: Request) {
     .filter((n) => Number.isInteger(n))
     .slice(-50);
 
-  const selected = pickQuestion({ topic, tier: targetTier({ attempted, correct }), exclude });
+  // The student's level sets the tier ceiling and the code style. It only picks practice questions, so the client's word is enough.
+  const level = Math.min(100, Math.max(1, Math.floor(count(search.get("level")) || 1)));
+  const tier = practiceTier({ level, levelProgress: count(search.get("progress")), perf: targetTier({ attempted, correct }) });
+
+  const selected = pickQuestion({ topic, tier, exclude, style: codeStyleForLevel(level) });
   if (!selected) {
     return NextResponse.json({ error: "No questions found for this topic." }, { status: 404 });
   }

@@ -3,13 +3,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CheckCircle2, ChevronDown, Circle, ClipboardCheck, Flag, XCircle } from "lucide-react";
 import { OptionText, PromptWithCode, RichText } from "@/components/RichText";
+import { CodeView, PseudoHint } from "@/components/CodeView";
+import { teamCodeStyle } from "@/lib/codeStyle";
+import { pseudoInline, pseudoOption, toPseudocode } from "@/lib/pseudocode";
 import { api } from "@/trpc/react";
 import { ROLE_DUTIES, rolesFor } from "@/lib/sprint/roles";
 import { cellId } from "@/lib/sprint/trace";
 import type { PublicStory, StoryState, TeamId } from "@/lib/sprint/types";
 import type { CheckedStory, Member } from "./phaseProps";
 import {
-  BAD, Badge, Btn, ScrollFade, CodeBlock, ErrorLine, GROUND, HAIRLINE, INK, INK2, MONO, OBJECTIVE_LABEL, OK, Panel, SPACE, STEP, SURFACE, TICKET,
+  BAD, Badge, Btn, ScrollFade, ErrorLine, GROUND, HAIRLINE, INK, INK2, MONO, OBJECTIVE_LABEL, OK, Panel, SPACE, STEP, SURFACE, TICKET,
   cardTitle, choiceStyle, fieldStyle, heading, hint, labelStyle, pts, radioStyle,
 } from "./ui";
 
@@ -40,6 +43,8 @@ function emptyMat(story: PublicStory): string[][] {
 
 export function StoryCard({ code, team, story, storyState, checked, total, estimate, members, mySeat, onChanged }: Props) {
   const mat = story.trace && story.trace.variables.length > 0 ? story.trace : null;
+  // The team sees the style of its lowest-level member; the answers and the trace key are still checked against the Python.
+  const style = teamCodeStyle(members.map((m) => m.level));
   const [draftAnswer, setAnswer] = useState(storyState.answer ?? "");
   const [draftReason, setReason] = useState(storyState.reason);
   const [draftTrace, setTrace] = useState<string[][]>(() => {
@@ -173,8 +178,9 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
       </ul>
       <p style={{ ...hint, margin: `0 0 ${SPACE[5]}` }}>Use one team screen for the whole sprint: roles change who types, not which device, and a mat typed on another device is not sent.</p>
 
-      <div style={{ fontSize: STEP.s1up, lineHeight: 1.5, margin: `0 0 ${SPACE[3]}` }}><PromptWithCode text={story.prompt} /></div>
-      {story.code && !mat ? <CodeBlock code={story.code} /> : null}
+      {style === "pseudo" && story.index === 0 ? <PseudoHint /> : null}
+      <div style={{ fontSize: STEP.s1up, lineHeight: 1.5, margin: `0 0 ${SPACE[3]}` }}><PromptWithCode text={style === "pseudo" ? pseudoInline(story.prompt) : story.prompt} style={style} /></div>
+      {story.code && !mat ? <CodeView code={story.code} style={style} /> : null}
 
       {mat ? (
         <div style={{ margin: `${SPACE[5]} 0` }}>
@@ -206,7 +212,10 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
                     <th scope="row" className="mat-code">
                       <div className="mat-code-in">
                         <span className="mat-n" aria-hidden="true">{r + 1}</span>
-                        <span className="mat-line">{line}</span>
+                        <span className="mat-line" style={style === "both" ? { flexDirection: "column", alignItems: "flex-start", justifyContent: "center", padding: "4px 12px 4px 4px" } : undefined}>
+                          {style === "python" ? line : toPseudocode(line)}
+                          {style === "both" ? <span style={{ color: "#8fa0b8", fontSize: "0.85em" }}>{line}</span> : null}
+                        </span>
                       </div>
                     </th>
                     {mat.variables.map((v, c) => {
@@ -257,7 +266,7 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
                 }}
               >
                 <input type="radio" name={`answer-${story.index}`} value={opt} data-hit-expanded checked={picked} disabled={locked} onChange={() => { setTouched(true); setAnswer(opt); }} style={radioStyle} />
-                <span style={{ minWidth: 0, flex: 1 }}><OptionText text={opt} /></span>
+                <span style={{ minWidth: 0, flex: 1 }}><OptionText text={style === "pseudo" ? pseudoOption(opt) : opt} /></span>
                 {mark ? (result?.correct ? <CheckCircle2 size={20} color={OK} aria-label="Correct" /> : <XCircle size={20} color={BAD} aria-label="Not quite" />) : null}
               </label>
             );

@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { MISSIONS } from "@/app/build/missions";
+import { levelFromProgress } from "@/lib/level";
 import { aggregate } from "@/lib/sprint/aggregate";
 import { getMission, questionsFor, storyTitle, toPublicMission } from "@/lib/sprint/mission";
 import * as sprint from "@/lib/sprint/state";
@@ -129,7 +130,7 @@ function storyText(r: typeof storyResults.$inferSelect) {
 
 async function membersOf(roomCode: string) {
   return getDb()
-    .select({ name: players.name, team: roomMembers.team, seat: roomMembers.seat, playerId: roomMembers.playerId })
+    .select({ name: players.name, team: roomMembers.team, seat: roomMembers.seat, playerId: roomMembers.playerId, progress: players.progress })
     .from(roomMembers)
     .innerJoin(players, eq(players.id, roomMembers.playerId))
     .where(eq(roomMembers.roomCode, roomCode))
@@ -161,7 +162,7 @@ async function view(room: Room, viewer: SessionPlayer) {
   ]);
   const mine = all.find((m) => m.playerId === viewer.id);
   return {
-    members: all.map(({ name, team, seat }) => ({ name, team: team as TeamId, seat })),
+    members: all.map(({ name, team, seat, progress }) => ({ name, team: team as TeamId, seat, level: levelFromProgress(progress) })),
     me: mine ? { team: mine.team as TeamId, seat: mine.seat } : null,
     checked: mine ? checkedStory(room, mine.team as TeamId) : null,
     code: room.code,

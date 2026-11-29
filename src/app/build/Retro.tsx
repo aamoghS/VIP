@@ -5,11 +5,13 @@ import { CheckCircle2, Send } from "lucide-react";
 import { Ticket } from "@/components/Ticket";
 import { useProgress } from "@/context/ProgressContext";
 import { api } from "@/trpc/react";
-import { CodeBlock, ErrorLine, Panel, SPACE, STEP, SubmitRow, TextField, cardTitle, heading, hint, requiredText, useFields } from "./ui";
+import { ErrorLine, Panel, SPACE, STEP, SubmitRow, TextField, cardTitle, heading, hint, requiredText, useFields } from "./ui";
 import { PromptWithCode } from "@/components/RichText";
+import { CodeView } from "@/components/CodeView";
+import { teamCodeStyle } from "@/lib/codeStyle";
 import type { PhaseProps } from "./phaseProps";
 
-export function Retro({ code, team, me, mission, myReflection }: PhaseProps) {
+export function Retro({ code, team, me, mission, members, myReflection }: PhaseProps) {
   const { playerName } = useProgress();
   const submit = api.room.submitReflection.useMutation();
   const fmt = (d: Date) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -60,7 +62,7 @@ export function Retro({ code, team, me, mission, myReflection }: PhaseProps) {
             {mission ? (
               <div>
                 <div style={{ margin: 0, lineHeight: 1.6 }}><PromptWithCode text={mission.exitTicket.prompt} /></div>
-                {mission.exitTicket.code ? <CodeBlock code={mission.exitTicket.code} /> : null}
+                {mission.exitTicket.code ? <CodeView code={mission.exitTicket.code} style={teamCodeStyle(members.filter((m) => m.team === team).map((m) => m.level))} /> : null}
               </div>
             ) : null}
             <TextField field={form.field("exitAnswer")} id="exit-answer" label="Your answer in one sentence (required)" multiline rows={2} maxLength={500} />

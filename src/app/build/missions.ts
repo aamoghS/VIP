@@ -315,7 +315,7 @@ export const MISSIONS: SprintMission[] = [
         {
           title: "Find the end of the while line",
           story: "As the Shift Leads, we need to write the loop line correctly, so that Python knows where the repeated code begins.",
-          prompt: "Which character ends the `while` line and starts the loop's body?",
+          prompt: "In real Python code (pseudocode has no such character), which character ends the `while` line and starts the loop's body?",
           objective: 3,
           points: 1,
           options: [")", ";", ":", "{"],
@@ -481,7 +481,7 @@ export const MISSIONS: SprintMission[] = [
             "for day in range(5, 1):",
           ],
           answer: "for day in range(1, 6):",
-          explanation: "range(1, 5) stops before 5, so it gives 1, 2, 3, 4. The end value is never included, so to reach 5 you write 6. range(0, 5) gives 0 to 4, which is five days but the wrong ones. range(5, 1) gives nothing.",
+          explanation: "The loop stops at 4, but the last day must be 5. In Python, range(1, 5) stops before 5, so it gives 1, 2, 3, 4. The end value is never included, so to reach 5 you write 6. range(0, 5) gives 0 to 4, which is five days but the wrong ones. range(5, 1) gives nothing.",
         },
         {
           title: "Find where the count goes wrong",

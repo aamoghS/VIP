@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Wrench, Zap, Trophy, BarChart3, Home, GraduationCap } from "lucide-react";
 import { useProgress } from "@/context/ProgressContext";
 import PlayerLogin from "@/components/PlayerLogin";
+import { STYLE_LABEL, codeStyleForLevel } from "@/lib/codeStyle";
 
 export default function Navigation() {
   const pathname = usePathname();
@@ -73,6 +74,9 @@ export default function Navigation() {
         <div className="nav-level">LV {currentLevel}</div>
         <div className="nav-xp" style={{ fontSize: 'var(--step--1)', color: '#d5e0e8', margin: '0.2rem 0 0.6rem' }}>
           {xp} XP · {xpToNext} to next
+        </div>
+        <div data-testid="code-mode" style={{ fontSize: 'var(--step--1)', color: '#d5e0e8', margin: '0 0 0.6rem' }}>
+          Code: {STYLE_LABEL[codeStyleForLevel(currentLevel)]}
         </div>
         <div className="nav-bar" style={{ width: '100%', height: '8px', background: 'rgba(247,251,252,0.15)' }}>
           <div

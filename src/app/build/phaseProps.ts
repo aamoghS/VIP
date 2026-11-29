@@ -1,6 +1,6 @@
 import type { PublicMission, SprintState, TeamId, TraceCheck } from "@/lib/sprint/types";
 
-export type Member = { name: string; team: TeamId; seat: number };
+export type Member = { name: string; team: TeamId; seat: number; /** From the player's saved XP on the server, so the code style cannot be set from a browser. */ level: number };
 
 /** What a checked story shows: sent with the room, so a teammate's device can show it too. */
 export type CheckedStory = { storyIndex: number; explanation: string; traceCheck: TraceCheck | null };

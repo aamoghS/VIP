@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, ReactNod
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TopicStat } from "@/lib/practice/targeting";
 import type { Role } from "@/server/db/schema";
+import { getLevelFromXp, getXpForLevel, xpAtStartOfLevel } from "@/lib/level";
 
 type UnlockedItem = {
   id: string;
@@ -70,32 +71,6 @@ const defaultProgress = (): SavedProgress => ({
   topicStats: {},
   explanations: [],
 });
-
-// XP requirements increase with level (exponential curve)
-function getXpForLevel(level: number): number {
-  // Formula: 500 * (1.2 ^ (level - 1))
-  // Level 1: 500, Level 2: 600, Level 3: 720, Level 4: 864, etc.
-  return Math.round(500 * Math.pow(1.2, level - 1));
-}
-
-function getLevelFromXp(xp: number): number {
-  if (!Number.isFinite(xp) || xp <= 0) return 1;
-  let level = 1;
-  let cumulativeXp = 0;
-  while (level < 100) {
-    const xpForLevel = getXpForLevel(level);
-    if (xp < cumulativeXp + xpForLevel) break;
-    cumulativeXp += xpForLevel;
-    level++;
-  }
-  return level;
-}
-
-function xpAtStartOfLevel(level: number): number {
-  let sum = 0;
-  for (let i = 1; i < level; i++) sum += getXpForLevel(i);
-  return sum;
-}
 
 function getXpProgressForLevel(xp: number, level: number): number {
   if (!Number.isFinite(xp) || xp <= 0) return 0;

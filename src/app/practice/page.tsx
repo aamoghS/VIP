@@ -7,6 +7,9 @@ import { useProgress } from "@/context/ProgressContext";
 import { Ticket } from "@/components/Ticket";
 import { weakestTopic, type TopicStat } from "@/lib/practice/targeting";
 import { PromptWithCode, OptionText } from "@/components/RichText";
+import { PseudoHint } from "@/components/CodeView";
+import { codeStyleForLevel } from "@/lib/codeStyle";
+import { pseudoInline, pseudoOption } from "@/lib/pseudocode";
 import { CheckCircle, Lock, XCircle, Loader2, ArrowRight } from "lucide-react";
 
 type Question = {
@@ -43,7 +46,7 @@ function writeSeen(ids: number[]) {
   } catch {}
 }
 
-async function fetchQuestion(urlTopic: string | null, topicStats: Record<string, TopicStat>): Promise<Question> {
+async function fetchQuestion(urlTopic: string | null, topicStats: Record<string, TopicStat>, level: number, levelProgress: number): Promise<Question> {
   const topic = urlTopic ?? weakestTopic(topicStats);
   const stat = topicStats[topic];
   const seen = readSeen();
@@ -51,6 +54,8 @@ async function fetchQuestion(urlTopic: string | null, topicStats: Record<string,
     topic,
     attempted: String(stat?.attempted ?? 0),
     correct: String(stat?.correct ?? 0),
+    level: String(level),
+    progress: String(levelProgress),
   });
   if (seen.length) params.set("exclude", seen.slice(-50).join(","));
   const res = await fetch(`/api/questions?${params}`);
@@ -108,7 +113,8 @@ export default function ToolboxPage() {
 
 function Toolbox() {
   const topic = useSearchParams().get("topic");
-  const { addXp, incrementQuestionsSolved, recordAnswer, saveExplanation, topicStats, authReady } = useProgress();
+  const { addXp, incrementQuestionsSolved, recordAnswer, saveExplanation, topicStats, authReady, currentLevel, levelProgress } = useProgress();
+  const style = codeStyleForLevel(currentLevel);
   const [attempts, setAttempts] = useState(0);
   const [answered, setAnswered] = useState(0);
 
@@ -126,7 +132,7 @@ function Toolbox() {
 
   const { data: question, isLoading } = useQuery({
     queryKey: ["question", topic, round],
-    queryFn: () => fetchQuestion(topic, topicStats),
+    queryFn: () => fetchQuestion(topic, topicStats, currentLevel, levelProgress),
     enabled: authReady,
     staleTime: Infinity,
   });
@@ -237,7 +243,8 @@ function Toolbox() {
         <Ticket tone="plain" stub={`Q ${answered + 1}`} stubNote={question.tier ? `${topicName} · Level ${question.tier}` : topicName}>
         <div style={{ padding: 'var(--space-2)' }}>
           <div style={{ marginBottom: 'var(--space-5)', fontSize: 'var(--step-1)', lineHeight: 1.5, letterSpacing: 0, fontWeight: 700 }}>
-            <PromptWithCode text={question.question} />
+            {style === "pseudo" && answered === 0 ? <PseudoHint /> : null}
+            <PromptWithCode text={style === "pseudo" ? pseudoInline(question.question) : question.question} style={style} />
           </div>
 
             <div role="group" aria-label="Answer options" style={{ display: 'grid', gap: 'var(--space-3)' }}>
@@ -270,7 +277,7 @@ function Toolbox() {
                   >
                     <span style={{ fontWeight: 700 }} aria-hidden="true">{String.fromCharCode(65 + index)}</span>
                     <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-                      <OptionText text={opt} />
+                      <OptionText text={style === "pseudo" ? pseudoOption(opt) : opt} />
                     </span>
                   </button>
                 );
