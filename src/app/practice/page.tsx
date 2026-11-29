@@ -326,7 +326,6 @@ function Toolbox() {
                           setWhy(e.target.value);
                           setWhyTouched(true);
                         }}
-                        onBlur={() => setWhyTouched(true)}
                         rows={3}
                         maxLength={2000}
                         style={{ width: '100%', padding: 'var(--space-3)', border: '2px solid var(--ink)', background: 'var(--surface)', borderRadius: 0, color: 'var(--ink)', resize: 'vertical' }}
