@@ -26,12 +26,20 @@ const ROLE_LABEL: Record<Role, string> = { student: "Student", teacher: "Teacher
 
 /** Shows children only for a signed-in account. Otherwise a sign-in / create-account card. */
 export function SignInGate({ defaultRole, children }: { defaultRole: Role; children: ReactNode }) {
-  const { playerName, authReady, signIn, signUp } = useProgress();
+  const { playerName, authReady } = useProgress();
+  if (!authReady) return <p style={hint} role="status">Checking sign-in...</p>;
+  if (playerName) return <>{children}</>;
+  return <SignInCard defaultRole={defaultRole} />;
+}
+
+/** Mounted only while signed out, so its form state (name, password, teacher code) is dropped on sign-in. */
+function SignInCard({ defaultRole }: { defaultRole: Role }) {
+  const { signIn, signUp } = useProgress();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
 
   const form = useFields(
-    { name: "", password: "", role: defaultRole as string, teacherCode: "" },
+    { name: "", password: "", role: defaultRole, teacherCode: "" },
     { name: requiredText("your name"), password: requiredText("your password") },
   );
   const { values, submitting } = form;
@@ -40,9 +48,6 @@ export function SignInGate({ defaultRole, children }: { defaultRole: Role; child
     !values.password && "password",
     creating && values.role === "teacher" && !values.teacherCode.trim() && "teacher code",
   ].filter(Boolean) as string[];
-
-  if (!authReady) return <p style={hint} role="status">Checking sign-in...</p>;
-  if (playerName) return <>{children}</>;
 
   return (
     <Panel style={{ maxWidth: 560 }}>
@@ -55,7 +60,7 @@ export function SignInGate({ defaultRole, children }: { defaultRole: Role; child
       <form
         onSubmit={form.submit(async (value) => {
           setError("");
-          const message = creating ? await signUp(value.name, value.password, value.role as Role, value.teacherCode) : await signIn(value.name, value.password);
+          const message = creating ? await signUp(value.name, value.password, value.role, value.teacherCode) : await signIn(value.name, value.password);
           if (message) setError(message);
         })}
         style={{ display: "grid", gap: SPACE[4] }}

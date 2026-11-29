@@ -111,7 +111,7 @@ function PlanForm({
                     className="est"
                     aria-pressed={on}
                     onClick={() => {
-                      setEstimates(estimates.map((v, j) => (j === i ? p : v)));
+                      setEstimates((cur) => cur.map((v, j) => (j === i ? p : v)));
                     }}
                     style={{ minHeight: 48, justifyContent: "center", textAlign: "center", fontFamily: MONO, fontSize: "1.5rem", fontWeight: 700, boxShadow: on ? `4px 4px 0 ${INK}` : "none" }}
                   >

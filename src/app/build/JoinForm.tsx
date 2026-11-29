@@ -24,15 +24,15 @@ export function JoinForm({ initialCode, onJoined }: { initialCode: string; onJoi
     onSuccess: (_d, v) => onJoined(v.code),
   });
   const form = useFields(
-    { code: initialCode.toUpperCase().slice(0, 6), team: "A" as string, name: "" },
+    { code: initialCode.toUpperCase().slice(0, 6), team: "A" as TeamId, name: "" },
     {
       code: (value) => (value.trim().length === 6 ? undefined : "Room codes have 6 characters."),
       name: (value) => (needsName && !value.trim() ? "Enter a group name." : undefined),
     },
     () => join.reset(),
   );
-  const values = form.values;
-  const team = values.team as TeamId;
+  const { values } = form;
+  const { team } = values;
   const room = api.room.get.useQuery({ code: values.code }, { enabled: values.code.length === 6, retry: false });
   const needsName: boolean = !room.data?.state.teams[team].name;
   const missing = [

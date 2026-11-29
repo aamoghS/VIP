@@ -300,23 +300,22 @@ export function Badge({ children, mono }: { children: ReactNode; mono?: boolean 
 /** What the inputs need from a field (see `useFields`). */
 export type FieldLike = {
   name: string;
-  state: { value: string; meta: { errors: unknown[]; isTouched: boolean } };
+  state: { value: string; meta: { errors: string[]; isTouched: boolean } };
   handleChange: (v: string) => void;
   handleBlur: () => void;
 };
 
-const errorText = (e: unknown) => (typeof e === "string" ? e : e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "");
-
 function fieldErrors(field: Pick<FieldLike, "state">): string[] {
-  return field.state.meta.isTouched ? field.state.meta.errors.map(errorText).filter(Boolean) : [];
+  return field.state.meta.isTouched ? field.state.meta.errors : [];
 }
 
 /** Plain-state text fields: values and touched flags in state, validation derived at render (errors show once touched). */
-export function useFields<K extends string>(
-  initial: Record<K, string>,
-  validators: Partial<Record<K, (value: string) => string | undefined>> = {},
+export function useFields<T extends Record<string, string>>(
+  initial: T,
+  validators: Partial<Record<keyof T, (value: string) => string | undefined>> = {},
   onChange?: () => void,
 ) {
+  type K = keyof T & string;
   const [values, setValues] = useState(initial);
   const [touched, setTouched] = useState<Partial<Record<K, boolean>>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -324,7 +323,7 @@ export function useFields<K extends string>(
   const touch = (name: K) => setTouched((t) => ({ ...t, [name]: true }));
   const field = (name: K): FieldLike => ({
     name,
-    state: { value: values[name], meta: { errors: [error(name)].filter(Boolean), isTouched: !!touched[name] } },
+    state: { value: values[name], meta: { errors: [error(name)].filter((e): e is string => !!e), isTouched: !!touched[name] } },
     handleChange: (v) => {
       setValues((s) => ({ ...s, [name]: v }));
       touch(name);
@@ -333,7 +332,7 @@ export function useFields<K extends string>(
     handleBlur: () => touch(name),
   });
   /** Form onSubmit: shows every error, and runs `run` only when all fields are valid. */
-  const submit = (run: (values: Record<K, string>) => Promise<void> | void) => async (e: FormEvent) => {
+  const submit = (run: (values: T) => Promise<void> | void) => async (e: FormEvent) => {
     e.preventDefault();
     const names = Object.keys(values) as K[];
     setTouched(Object.fromEntries(names.map((n) => [n, true])) as Record<K, boolean>);
