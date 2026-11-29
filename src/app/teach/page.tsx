@@ -17,6 +17,7 @@ import { RichText } from "@/components/RichText";
 import { useProgress } from "@/context/ProgressContext";
 import { STYLE_LABEL } from "@/lib/codeStyle";
 import { emptyTeams, velocity } from "@/lib/sprint/state";
+import { sprintBudgetMinutes } from "@/lib/sprint/mission";
 import { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
 import type { Phase, TeamId } from "@/lib/sprint/types";
 import {
@@ -208,7 +209,7 @@ function Dashboard({ code }: { code: string }) {
   const noMembers = emptyTeams(state);
   const controlError = setMission.error ?? startPlanning.error ?? startWork.error ?? startRetro.error ?? newRound.error;
 
-  const budgetMs = (data.mission?.minutes ?? 45) * 60 * 1000;
+  const budgetMs = (data.mission ? sprintBudgetMinutes(data.mission, data.members.length) : 45) * 60 * 1000;
   const elapsed = state.startedAt ? now - new Date(state.startedAt).getTime() : null;
   const remaining = elapsed === null ? budgetMs : budgetMs - elapsed;
   const warn = elapsed !== null && remaining < WARN_MS;

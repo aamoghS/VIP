@@ -40,6 +40,7 @@ export type SprintMission = {
   topicColor: string;
   description: string;
   xpReward: number;
+  /** Overrides the sprintBudgetMinutes formula (story points and student count) when set. */
   minutes?: number;
   groupA: {
     role: string;

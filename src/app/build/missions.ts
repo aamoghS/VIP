@@ -10,7 +10,6 @@ export const MISSIONS: SprintMission[] = [
     topicColor: "#f59e0b",
     description: "Your snack stand opens in 12 minutes. Team A counts the coins. Team B counts the snacks and checks the trays.",
     xpReward: 150,
-    minutes: 12,
     groupA: {
       role: "Coin Counters",
       challenge: "Keep track of the coins",
