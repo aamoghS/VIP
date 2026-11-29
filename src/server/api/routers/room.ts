@@ -10,6 +10,8 @@ import { SprintError } from "@/lib/sprint/state";
 import { traceLayout } from "@/lib/sprint/trace";
 import { checkStoryTrace } from "@/lib/sprint/traceCheck";
 import type { SprintState, TeamId } from "@/lib/sprint/types";
+import { signInBucket } from "@/server/auth/players";
+import { clearFailures } from "@/server/auth/rateLimit";
 import { authedProcedure, createTRPCRouter, teacherProcedure, type SessionPlayer } from "@/server/api/trpc";
 import { getDb } from "@/server/db";
 import { players, reflections, roomMembers, rooms, storyResults } from "@/server/db/schema";
@@ -247,6 +249,18 @@ export const roomRouter = createTRPCRouter({
     .input(z.object({ code }))
     .mutation(({ input, ctx }) => transition(input, (s, now) => sprint.goToRetro(s, now), asOwner(ctx.player))),
 
+  /** Clears the sign-in lockout for one student of this room. Same error for "not in this room" and "no such name". */
+  unlockSignIn: teacherProcedure
+    .input(z.object({ code, name: z.string().trim().min(1).max(24) }))
+    .mutation(async ({ input, ctx }) => {
+      const room = await loadRoom(input.code);
+      assertOwner(room, ctx.player);
+      const member = (await membersOf(room.code)).find((m) => signInBucket(m.name) === signInBucket(input.name));
+      if (!member) throw bad("That name is not in this room.");
+      await clearFailures(signInBucket(member.name));
+      return { ok: true as const };
+    }),
+
   newRound: teacherProcedure
     .input(z.object({ code }))
     .mutation(({ input, ctx }) => transition(input, (s, now) => sprint.newRound(s, now), asOwner(ctx.player))),
@@ -394,10 +408,6 @@ export const roomRouter = createTRPCRouter({
     .mutation(({ input, ctx }) =>
       transition(input, (s, now) => sprint.passBaton(s, input.note, now), asMember(ctx.player, "A")),
     ),
-
-  goToRetro: authedProcedure
-    .input(z.object({ code }))
-    .mutation(({ input, ctx }) => transition(input, (s, now) => sprint.goToRetro(s, now), asMember(ctx.player))),
 
   submitReflection: authedProcedure
     .input(

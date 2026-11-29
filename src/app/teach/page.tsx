@@ -394,7 +394,7 @@ function Dashboard({ code }: { code: string }) {
     </Ticket>
   ) : null;
 
-  const teams = <TeamsSection key="teams" data={data} hero={!early && !late} />;
+  const teams = <TeamsSection key="teams" data={data} code={code} hero={!early && !late} />;
   const results = <ResultsSection key="results" data={data} code={code} />;
 
   // One hero per state: join code (lobby, planning), team progress (work), results (review, retro).
@@ -429,7 +429,22 @@ function SubmitRowLike({ disabled, missing, onClick, children }: { disabled: boo
 
 /* ---------- teams ---------- */
 
-function TeamsSection({ data, hero }: { data: DashboardData; hero: boolean }) {
+/** One member row with a small button that clears that student's sign-in lockout. */
+function UnlockMember({ code, name }: { code: string; name: string }) {
+  const unlock = api.room.unlockSignIn.useMutation();
+  return (
+    <li style={{ display: "flex", gap: SPACE[2], alignItems: "center", flexWrap: "wrap", fontSize: STEP.s0 }}>
+      <span>{name}</span>
+      <Btn variant="secondary" disabled={unlock.isPending} onClick={() => unlock.mutate({ code, name })} style={{ fontSize: STEP.s0, minHeight: 0, padding: `${SPACE[1]} ${SPACE[2]}` }}>
+        Unlock sign-in
+      </Btn>
+      {unlock.isSuccess ? <span role="status" style={{ fontWeight: 700 }}>Unlocked</span> : null}
+      <ErrorLine message={unlock.error?.message} />
+    </li>
+  );
+}
+
+function TeamsSection({ data, code, hero }: { data: DashboardData; code: string; hero: boolean }) {
   const { state, mission } = data;
   return (
     <section aria-label="Teams" style={{ display: "grid", gap: SPACE[5], gridTemplateColumns: "repeat(auto-fit, minmax(20rem, 1fr))" }}>
@@ -448,6 +463,9 @@ function TeamsSection({ data, hero }: { data: DashboardData; hero: boolean }) {
               <strong>Members:</strong>{" "}
               {data.members.filter((m) => m.team === id).map((m) => `Seat ${m.seat} ${m.name}`).join(", ") || "None yet"}
             </p>
+            <ul style={{ listStyle: "none", padding: 0, margin: `0 0 ${SPACE[2]}`, display: "grid", gap: SPACE[1] }}>
+              {data.members.filter((m) => m.team === id).map((m) => <UnlockMember key={m.name} code={code} name={m.name} />)}
+            </ul>
             <p style={{ margin: `0 0 ${SPACE[1]}` }}><strong>Sprint goal:</strong> {t.goal || "Not written yet"}</p>
             <p style={{ margin: `0 0 ${SPACE[3]}` }}><strong>Velocity:</strong> <span style={mono}>{velocity(t)}</span> {velocity(t) === 1 ? "point" : "points"}</p>
             <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: SPACE[2] }}>

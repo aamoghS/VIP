@@ -1,18 +1,15 @@
 "use client";
 
 import { useEffect } from "react";
-import { ArrowRight } from "lucide-react";
-import { api } from "@/trpc/react";
 import { useProgress } from "@/context/ProgressContext";
 import { velocity } from "@/lib/sprint/state";
 import { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
-import { Badge, Btn, ErrorLine, INK2, MONO, Panel, SPACE, STEP, cardTitle, heading, hint } from "./ui";
+import { Badge, INK2, MONO, Panel, SPACE, STEP, cardTitle, heading, hint } from "./ui";
 import { RichText } from "@/components/RichText";
 import type { PhaseProps } from "./phaseProps";
 
-export function Review({ code, team, state, mission, refresh }: PhaseProps) {
+export function Review({ code, team, state, mission }: PhaseProps) {
   const { addXp, incrementTeamMissions } = useProgress();
-  const goRetro = api.room.goToRetro.useMutation({ onSuccess: refresh });
 
   const teams = (["A", "B"] as const).map((t) => {
     const ts = state.teams[t];
@@ -91,10 +88,7 @@ export function Review({ code, team, state, mission, refresh }: PhaseProps) {
           {doneAll < totalAll ? ` ${totalAll - doneAll} stories are still open.` : ""}
         </p>
         <p style={{ ...hint, fontSize: STEP.s0, margin: `${SPACE[3]} 0 ${SPACE[4]}` }}>Next: the retrospective. Each person shares what went well and one thing to improve.</p>
-        <Btn onClick={() => goRetro.mutate({ code })} disabled={goRetro.isPending}>
-          <ArrowRight size={18} aria-hidden /> {goRetro.isPending ? "Moving on..." : "Go to retro"}
-        </Btn>
-        <ErrorLine message={goRetro.error?.message} />
+        <p role="status" style={{ margin: 0, fontWeight: 700 }}>Your teacher will open the retro.</p>
       </Panel>
     </div>
   );
