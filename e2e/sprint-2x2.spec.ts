@@ -12,7 +12,7 @@ import { cellId, keyCells, traceLayout } from "../src/lib/sprint/trace";
  */
 
 const TEACHER_CODE = process.env.E2E_TEACHER_CODE ?? "local-2x2-code";
-const MISSION = MISSIONS[0];
+const MISSION = MISSIONS.find((m) => m.id === (process.env.E2E_MISSION ?? "quick"))!;
 const SHOTS = "e2e/screenshots";
 const run = Date.now().toString(36).slice(-5);
 const PASSWORD = "sprint-pass";

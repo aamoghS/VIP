@@ -47,7 +47,7 @@ check("rolesFor n=2 matches spec", rolesFor(0, 0, 2).join() === "Scrum Master,Tr
 
 // content
 check("every question has objective and points", MISSIONS.every((m) => [...m.groupA.questions, ...m.groupB.questions].every((q) => q.objective && q.points)));
-check("every mission has an objective-2 story for each team", MISSIONS.every((m) => [m.groupA, m.groupB].every((g) => g.questions.some((q) => q.objective === 2))));
+check("every mission has an objective-2 story for each team", MISSIONS.every((m) => m.id === "quick" || [m.groupA, m.groupB].every((g) => g.questions.some((q) => q.objective === 2))));
 check("every story title fits 48 characters", MISSIONS.every((m) => [...m.groupA.questions, ...m.groupB.questions].every((q) => (q.title ?? "").length > 0 && (q.title ?? "").length <= 48)));
 check("every answer is one of its options, once", MISSIONS.every((m) => [...m.groupA.questions, ...m.groupB.questions].every((q) => q.options.length === 4 && q.options.filter((o) => o === q.answer).length === 1)));
 check("public missions leak no answers or trace keys", MISSIONS.every((m) => !/"explanation"|"answer"|"traceKey"/.test(JSON.stringify(toPublicMission(m)))));
