@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clientIp } from "@/server/auth/rateLimit";
 import { currentPlayer, saveProgress, signIn, signOut, signUp, type PlayerProgress } from "@/server/auth/players";
 
 export const dynamic = "force-dynamic";
@@ -18,9 +19,12 @@ export async function POST(request: Request) {
     const name = String(body.name ?? "");
     const password = String(body.password ?? "");
     const result = body.mode === "create"
-      ? await signUp(name, password, body.progress as PlayerProgress, body.role === "teacher" ? "teacher" : "student", String(body.teacherCode ?? ""))
+      ? await signUp(name, password, body.progress as PlayerProgress, body.role === "teacher" ? "teacher" : "student", String(body.teacherCode ?? ""), clientIp(request))
       : await signIn(name, password);
-    if ("error" in result && result.error) return NextResponse.json(result, { status: 400 });
+    if ("error" in result && result.error) {
+      const limited = "limited" in result && result.limited;
+      return NextResponse.json({ error: result.error }, { status: limited ? 429 : 400 });
+    }
     return NextResponse.json({ player: result });
   } catch {
     return NextResponse.json({ error: "Score book is down." }, { status: 503 });

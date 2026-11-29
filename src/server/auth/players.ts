@@ -5,6 +5,7 @@ import { env } from "@/env";
 import { getDb } from "@/server/db";
 import { players, sessions, type Role } from "@/server/db/schema";
 import { mergeProgress } from "./mergeProgress";
+import { LIMITED_MESSAGE, SIGN_IN_MAX, TEACHER_CODE_MAX, clearFailures, countAttempt } from "./rateLimit";
 import { emptyProgress, readProgress } from "./progressShape";
 
 export const SESSION_COOKIE = "vip_session";
@@ -34,6 +35,8 @@ function checkPassword(password: string, stored: string) {
   if (next.length !== prev.length) return false;
   return timingSafeEqual(next, prev);
 }
+
+const DUMMY_HASH = hashPassword("dummy-password-for-timing");
 
 /** Compares hashes so the check takes the same time wherever the codes differ. Ignores case and outer spaces. */
 function sameCode(given: string, expected: string) {
@@ -90,14 +93,17 @@ export async function currentPlayerId() {
   return row?.id ?? null;
 }
 
-export async function signUp(name: string, password: string, progress: PlayerProgress, role: Role = "student", teacherCode = "") {
+export async function signUp(name: string, password: string, progress: PlayerProgress, role: Role = "student", teacherCode = "", ip = "unknown") {
   const display = nameKey(name);
   if (display.length < 2 || display.length > 24) return { error: "Use a name, 2 to 24 characters." };
   if (password.length < 4 || password.length > 72) return { error: "Password needs at least 4 characters." };
   if (role === "teacher") {
     const expected = env.TEACHER_CODE?.trim();
     if (!expected) return { error: "Teacher sign-up is closed." };
+    const bucket = `teacher-code:${ip}`;
+    if (await countAttempt(bucket, TEACHER_CODE_MAX)) return { error: LIMITED_MESSAGE, limited: true };
     if (!sameCode(teacherCode, expected)) return { error: "That teacher code is not right." };
+    await clearFailures(bucket);
   }
   const id = randomUUID();
   try {
@@ -122,12 +128,23 @@ export async function signUp(name: string, password: string, progress: PlayerPro
 export async function signIn(name: string, password: string) {
   const display = nameKey(name);
   if (!display || !password) return { error: "Name and password." };
+  const wrong = { error: "Wrong name or password." };
+  if (display.length > 24) return wrong;
+  const bucket = `signin:${display.toLowerCase()}`;
   const [row] = await getDb()
     .select()
     .from(players)
     .where(eq(players.nameKey, display.toLowerCase()))
     .limit(1);
-  if (!row || !checkPassword(password, row.passwordHash)) return { error: "Wrong name or password." };
+  if (!row) {
+    // Same scrypt cost as a real name, so timing does not reveal which names exist.
+    checkPassword(password, DUMMY_HASH);
+    return wrong;
+  }
+  // Count first and decide from the count, so parallel guesses cannot slip past the cap. Only existing names get a row.
+  if (await countAttempt(bucket, SIGN_IN_MAX)) return { error: LIMITED_MESSAGE, limited: true };
+  if (!checkPassword(password, row.passwordHash)) return wrong;
+  await clearFailures(bucket);
   await setSession(row.id);
   return { name: row.name, role: row.role, progress: readProgress(row.progress) };
 }

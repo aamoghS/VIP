@@ -106,3 +106,10 @@ export const questions = pgTable("questions", {
   bloomLevel: text("bloom_level"),
   critical: boolean("critical").notNull().default(false),
 });
+
+/** Failed sign-in and teacher-code attempts. One row per bucket, counted inside a fixed window. Holds no secrets. */
+export const authAttempts = pgTable("auth_attempts", {
+  bucket: text("bucket").primaryKey(),
+  failures: integer("failures").notNull(),
+  windowStart: timestamp("window_start", { withTimezone: true }).defaultNow().notNull(),
+});
