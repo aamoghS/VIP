@@ -34,13 +34,13 @@ export async function countAttempt(bucket: string, max: number) {
   return row.failures > max;
 }
 
-/** True when the bucket is over `max` inside the current window, so the next attempt would be refused. Counts nothing. */
+/** True when the bucket has reached `max` inside the current window, so the next attempt would be refused. Counts nothing. */
 export async function isLockedOut(bucket: string, max: number) {
   const [row] = await getDb()
     .select({ failures: authAttempts.failures })
     .from(authAttempts)
     .where(and(eq(authAttempts.bucket, bucket), sql`${authAttempts.windowStart} > now() - make_interval(mins => ${WINDOW_MINUTES})`));
-  return (row?.failures ?? 0) > max;
+  return (row?.failures ?? 0) >= max;
 }
 
 export async function clearFailures(bucket: string) {
