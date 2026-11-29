@@ -64,6 +64,10 @@ const fillMat = (layout: TraceLayout, cell: (row: number, variable: string) => s
 check("every story with a mat has key cells and a trace key", mats.every(({ q, cells }) => cells.length > 0 && q.traceKey !== undefined));
 check("no trace key on a story without a mat", stories.every((q) => !q.traceKey || mats.some((m) => m.q === q)));
 check(
+  "no trace key cell expects more than 5 values",
+  mats.every(({ key }) => Object.values(key).every((v) => v.split(/[,\s]+/).filter(Boolean).length <= 5)),
+);
+check(
   "every trace key references a real line and variable",
   mats.every(({ layout, cells, key }) =>
     Object.keys(key).every((id) => {
