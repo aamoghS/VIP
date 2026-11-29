@@ -179,8 +179,7 @@ test("2 + 2 class finishes a full sprint", async ({ browser }) => {
 
   // Teacher: pick the mission, start planning. The dashboard shows the mission and both teams.
   await startPlanning(teacher);
-  await expect(teacher.page.getByText(`Seat 1 ${a1.name}, Seat 2 ${a2.name}`)).toBeVisible();
-  await expect(teacher.page.getByText(`Seat 1 ${b1.name}, Seat 2 ${b2.name}`)).toBeVisible();
+  for (const [seat, s] of [[1, a1], [2, a2], [1, b1], [2, b2]] as const) await expect(teacher.page.getByText(`Seat ${seat} · ${s.name}`)).toBeVisible();
   await expect(teacher.page.getByRole("button", { name: "Start work" })).toBeDisabled();
   await expect(teacher.page.getByText("Waiting for both teams to finish planning.")).toBeVisible();
   await shot(teacher.page, "teacher", "planning");
@@ -238,6 +237,11 @@ test("2 + 2 class finishes a full sprint", async ({ browser }) => {
   await expect(a1.page.getByRole("heading", { name: `Team B: Bravo${run}` })).toBeVisible();
   await shot(a1.page, "a1", "review");
   await shot(teacher.page, "teacher", "review");
+  // Only the teacher can open the retro: students wait.
+  for (const s of students) {
+    await expect(s.page.getByText("Your teacher will open the retro.")).toBeVisible();
+    await expect(s.page.getByRole("button", { name: "Go to retro" })).toHaveCount(0);
+  }
   await teacher.page.getByRole("button", { name: "Start retro" }).click();
 
   for (const s of students) {
@@ -318,4 +322,48 @@ test("a room with students on one team only cannot start work, and says why", as
 
   expect(issues, issues.join("\n")).toEqual([]);
   for (const s of [teacher, a1, a2]) await s.context.close();
+});
+
+test("teacher unlocks a student who is locked out of sign-in", async ({ browser }) => {
+  const teacher = await open(browser, "t3");
+  const [s, other] = await Promise.all(["l1", "l2"].map((n) => open(browser, n)));
+  const code = await createRoom(teacher, `Lockout ${run}`);
+  await createAccount(s.page, "/build", s.name, false);
+  await join(s.page, code, "A", `Locked${run}`);
+  await createAccount(other.page, "/build", other.name, false);
+  await join(other.page, code, "B", `Free${run}`);
+
+  const signIn = async (password: string) => {
+    await s.page.getByLabel("Name", { exact: true }).fill(s.name);
+    await s.page.getByLabel("Password", { exact: true }).fill(password);
+    await s.page.getByRole("button", { name: "Sign in" }).click();
+  };
+  await s.page.getByRole("button", { name: `Account: ${s.name}` }).click();
+  await s.page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(s.page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+
+  // Ten wrong passwords are answered normally; the next try is blocked, even with the right password.
+  for (let i = 0; i < 10; i++) {
+    await signIn("wrong-pass");
+    await expect(s.page.getByText("Wrong name or password.")).toBeVisible();
+  }
+  await signIn(PASSWORD);
+  await expect(s.page.getByText("Too many attempts. Try again in a few minutes.")).toBeVisible();
+
+  // The teacher sees each student with an unlock button and clears this one.
+  const row = teacher.page.getByRole("listitem").filter({ hasText: s.name });
+  await expect(row).toHaveCount(1);
+  await row.getByRole("button", { name: "Unlock sign-in" }).click();
+  await expect(row.getByText("Unlocked")).toBeVisible();
+  await shot(teacher.page, "teacher", "unlocked");
+
+  // Signed in: the form is gone and the student is back at the join screen (sign-out cleared the saved room).
+  await signIn(PASSWORD);
+  await expect(s.page.getByRole("heading", { name: "Join your class sprint" })).toBeVisible();
+
+  // The expected sign-in failures show up as 400/429 responses and console lines; anything else still fails the test.
+  const expected = (m: string) => /HTTP (400|429): POST .*\/api\/auth|Failed to load resource/.test(m);
+  const unexpected = issues.filter((m) => !expected(m));
+  expect(unexpected, unexpected.join("\n")).toEqual([]);
+  for (const x of [teacher, s, other]) await x.context.close();
 });

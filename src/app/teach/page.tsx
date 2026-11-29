@@ -394,7 +394,7 @@ function Dashboard({ code }: { code: string }) {
     </Ticket>
   ) : null;
 
-  const teams = <TeamsSection key="teams" data={data} hero={!early && !late} />;
+  const teams = <TeamsSection key="teams" data={data} code={code} hero={!early && !late} />;
   const results = <ResultsSection key="results" data={data} code={code} />;
 
   // One hero per state: join code (lobby, planning), team progress (work), results (review, retro).
@@ -429,7 +429,24 @@ function SubmitRowLike({ disabled, missing, onClick, children }: { disabled: boo
 
 /* ---------- teams ---------- */
 
-function TeamsSection({ data, hero }: { data: DashboardData; hero: boolean }) {
+/** One member row with a small button that clears that student's sign-in lockout. */
+function UnlockMember({ code, name, seat }: { code: string; name: string; seat: number }) {
+  const unlock = api.room.unlockSignIn.useMutation();
+  // The status clears itself a few seconds after the answer arrives.
+  const click = () => unlock.mutate({ code, name }, { onSuccess: () => setTimeout(unlock.reset, 4000) });
+  return (
+    <li style={{ display: "flex", gap: SPACE[2], alignItems: "center", flexWrap: "wrap", fontSize: STEP.s0 }}>
+      <span>Seat {seat} · {name}</span>
+      <Btn variant="secondary" disabled={unlock.isPending} onClick={click} style={{ fontSize: STEP.s0, minHeight: 0, padding: `${SPACE[1]} ${SPACE[2]}` }}>
+        Unlock sign-in
+      </Btn>
+      {unlock.data ? <span role="status" style={{ fontWeight: 700 }}>{unlock.data.unlocked ? "Unlocked" : "Not locked"}</span> : null}
+      <ErrorLine message={unlock.error?.message} />
+    </li>
+  );
+}
+
+function TeamsSection({ data, code, hero }: { data: DashboardData; code: string; hero: boolean }) {
   const { state, mission } = data;
   return (
     <section aria-label="Teams" style={{ display: "grid", gap: SPACE[5], gridTemplateColumns: "repeat(auto-fit, minmax(20rem, 1fr))" }}>
@@ -437,6 +454,7 @@ function TeamsSection({ data, hero }: { data: DashboardData; hero: boolean }) {
         const t = state.teams[id];
         const stories = mission?.teams[id].stories ?? [];
         const done = t.stories.filter((s) => s.status === "done").length;
+        const members = data.members.filter((m) => m.team === id);
         return (
           <Panel key={id}>
             <h2 id={`team-${id}`} style={hero ? heading : cardTitle}>Team {id}{t.name ? `: ${t.name}` : ""}</h2>
@@ -444,10 +462,12 @@ function TeamsSection({ data, hero }: { data: DashboardData; hero: boolean }) {
               <Users size={18} aria-hidden="true" /> {t.joined ? "Joined" : "Not joined yet"} · {t.planned ? "Planned" : "Not planned"}
             </p>
             {t.stories.length > 0 ? <ProgressBar done={done} total={t.stories.length} label={`Team ${id} progress`} /> : null}
-            <p style={{ margin: `${SPACE[3]} 0 ${SPACE[1]}` }}>
-              <strong>Members:</strong>{" "}
-              {data.members.filter((m) => m.team === id).map((m) => `Seat ${m.seat} ${m.name}`).join(", ") || "None yet"}
-            </p>
+            <p style={{ margin: `${SPACE[3]} 0 ${SPACE[1]}` }}><strong>Members:</strong>{members.length === 0 ? " None yet" : null}</p>
+            {members.length > 0 ? (
+              <ul style={{ listStyle: "none", padding: 0, margin: `0 0 ${SPACE[2]}`, display: "grid", gap: SPACE[1] }}>
+                {members.map((m) => <UnlockMember key={m.name} code={code} name={m.name} seat={m.seat} />)}
+              </ul>
+            ) : null}
             <p style={{ margin: `0 0 ${SPACE[1]}` }}><strong>Sprint goal:</strong> {t.goal || "Not written yet"}</p>
             <p style={{ margin: `0 0 ${SPACE[3]}` }}><strong>Velocity:</strong> <span style={mono}>{velocity(t)}</span> {velocity(t) === 1 ? "point" : "points"}</p>
             <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: SPACE[2] }}>

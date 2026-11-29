@@ -48,6 +48,11 @@ function nameKey(name: string) {
   return name.trim().replace(/\s+/g, " ");
 }
 
+/** Rate-limit bucket for sign-in attempts on a name. Shared by signIn and the teacher unlock. */
+export function signInBucket(name: string) {
+  return `signin:${nameKey(name).toLowerCase()}`;
+}
+
 const SESSION_MS = 60 * 60 * 24 * 30 * 1000;
 
 async function setSession(playerId: string) {
@@ -130,7 +135,7 @@ export async function signIn(name: string, password: string) {
   if (!display || !password) return { error: "Name and password." };
   const wrong = { error: "Wrong name or password." };
   if (display.length > 24) return wrong;
-  const bucket = `signin:${display.toLowerCase()}`;
+  const bucket = signInBucket(name);
   const [row] = await getDb()
     .select()
     .from(players)
