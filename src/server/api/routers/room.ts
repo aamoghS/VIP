@@ -11,11 +11,12 @@ import { traceLayout } from "@/lib/sprint/trace";
 import { checkStoryTrace } from "@/lib/sprint/traceCheck";
 import type { SprintState, TeamId } from "@/lib/sprint/types";
 import { signInBucket } from "@/server/auth/players";
-import { clearFailures } from "@/server/auth/rateLimit";
+import { LIMITED_MESSAGE, SIGN_IN_MAX, clearFailures, countAttempt, isLockedOut } from "@/server/auth/rateLimit";
 import { authedProcedure, createTRPCRouter, teacherProcedure, type SessionPlayer } from "@/server/api/trpc";
 import { getDb } from "@/server/db";
 import { players, reflections, roomMembers, rooms, storyResults } from "@/server/db/schema";
 
+const UNLOCKS_PER_WINDOW = 3;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 const code = z.string().trim().toUpperCase().length(6);
@@ -249,7 +250,11 @@ export const roomRouter = createTRPCRouter({
     .input(z.object({ code }))
     .mutation(({ input, ctx }) => transition(input, (s, now) => sprint.goToRetro(s, now), asOwner(ctx.player))),
 
-  /** Clears the sign-in lockout for one student of this room. Same error for "not in this room" and "no such name". */
+  /**
+   * Clears the sign-in lockout for one student of this room. Same error for "not in this room" and "no such name".
+   * A student who is not locked out is left alone and costs nothing. Each real unlock spends from a per-student
+   * budget (3 per window, shared by every teacher), so the teacher code cannot be used to loop password guesses.
+   */
   unlockSignIn: teacherProcedure
     .input(z.object({ code, name: z.string().trim().min(1).max(24) }))
     .mutation(async ({ input, ctx }) => {
@@ -257,8 +262,12 @@ export const roomRouter = createTRPCRouter({
       assertOwner(room, ctx.player);
       const member = (await membersOf(room.code)).find((m) => signInBucket(m.name) === signInBucket(input.name));
       if (!member) throw bad("That name is not in this room.");
-      await clearFailures(signInBucket(member.name));
-      return { ok: true as const };
+      const bucket = signInBucket(member.name);
+      if (!(await isLockedOut(bucket, SIGN_IN_MAX))) return { ok: true as const, unlocked: false };
+      if (await countAttempt(`unlock:${member.playerId}`, UNLOCKS_PER_WINDOW)) throw bad(LIMITED_MESSAGE);
+      await clearFailures(bucket);
+      console.info(`unlockSignIn teacher=${ctx.player.id} student=${member.playerId} room=${room.code}`);
+      return { ok: true as const, unlocked: true };
     }),
 
   newRound: teacherProcedure

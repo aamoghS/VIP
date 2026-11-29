@@ -275,6 +275,33 @@ async function main() {
   check("newRound resets to lobby, round 2, names and members kept", after.state.round === 2 && after.state.phase === "lobby" && after.state.teams.A.name === "Alpha" && after.members.length === 4);
   check("round aggregate empty, all-rounds kept", after.aggregates.round.byTopic.length === 0 && after.aggregates.all.byTopic[0]?.total === all.length);
 
+  // Teacher unlock for sign-in lockouts: who may call it, and the per-student budget.
+  const tryLogin = async (name: string, password: string) =>
+    (
+      await fetch(`${base}/api/auth`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ mode: "login", name, password }),
+      })
+    ).status;
+  const lockOut = async (name: string) => {
+    for (let i = 0; i < 10; i++) await tryLogin(name, "wrong-pass");
+    return tryLogin(name, "e2e-pass-1");
+  };
+  const unlockOf = (u: User, name: string, room = code) => u.api.room.unlockSignIn.mutate({ code: room, name });
+  await rejectsWith("student cannot unlock sign-in", "FORBIDDEN", unlockOf(a1, b2.name));
+  await rejectsWith("second teacher cannot unlock in a room they do not own", "FORBIDDEN", unlockOf(teacher2, b2.name));
+  await rejectsWith("unlock of a student outside the room is refused", "BAD_REQUEST", unlockOf(teacher, outsider.name));
+  await rejectsWith("unlock of an unknown name is refused the same way", "BAD_REQUEST", unlockOf(teacher, `e2e_${run}_nobody`));
+  check("unlock of a student who is not locked out does nothing", (await unlockOf(teacher, b2.name)).unlocked === false);
+  for (let n = 1; n <= 3; n++) {
+    check(`lockout ${n}: the right password is refused with 429`, (await lockOut(b2.name)) === 429);
+    check(`unlock ${n} of 3 clears the lockout`, (await unlockOf(teacher, b2.name)).unlocked === true && (await tryLogin(b2.name, "e2e-pass-1")) === 200);
+  }
+  check("lockout 4: locked again", (await lockOut(b2.name)) === 429);
+  await rejectsWith("4th unlock of the same student in the window is refused", "BAD_REQUEST", unlockOf(teacher, b2.name));
+  check("student stays locked after the refused unlock", (await tryLogin(b2.name, "e2e-pass-1")) === 429);
+
   if (failed) {
     console.log(`${failed} FAILED`);
     process.exit(1);

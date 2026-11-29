@@ -1,5 +1,5 @@
 import { ipAddress } from "@vercel/functions";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { authAttempts } from "@/server/db/schema";
 
@@ -32,6 +32,15 @@ export async function countAttempt(bucket: string, max: number) {
     })
     .returning({ failures: authAttempts.failures });
   return row.failures > max;
+}
+
+/** True when the bucket is over `max` inside the current window, so the next attempt would be refused. Counts nothing. */
+export async function isLockedOut(bucket: string, max: number) {
+  const [row] = await getDb()
+    .select({ failures: authAttempts.failures })
+    .from(authAttempts)
+    .where(and(eq(authAttempts.bucket, bucket), sql`${authAttempts.windowStart} > now() - make_interval(mins => ${WINDOW_MINUTES})`));
+  return (row?.failures ?? 0) > max;
 }
 
 export async function clearFailures(bucket: string) {

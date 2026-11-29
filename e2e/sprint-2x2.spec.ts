@@ -179,8 +179,7 @@ test("2 + 2 class finishes a full sprint", async ({ browser }) => {
 
   // Teacher: pick the mission, start planning. The dashboard shows the mission and both teams.
   await startPlanning(teacher);
-  await expect(teacher.page.getByText(`Seat 1 ${a1.name}, Seat 2 ${a2.name}`)).toBeVisible();
-  await expect(teacher.page.getByText(`Seat 1 ${b1.name}, Seat 2 ${b2.name}`)).toBeVisible();
+  for (const [seat, s] of [[1, a1], [2, a2], [1, b1], [2, b2]] as const) await expect(teacher.page.getByText(`Seat ${seat} · ${s.name}`)).toBeVisible();
   await expect(teacher.page.getByRole("button", { name: "Start work" })).toBeDisabled();
   await expect(teacher.page.getByText("Waiting for both teams to finish planning.")).toBeVisible();
   await shot(teacher.page, "teacher", "planning");
