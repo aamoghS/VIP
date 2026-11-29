@@ -1,4 +1,7 @@
 import React from "react";
+import type { CodeStyle } from "@/lib/codeStyle";
+import { splitPrompt } from "@/lib/pseudocode";
+import { CodeView } from "@/components/CodeView";
 
 const codeClass = (code: string) => (code.length > 24 ? "code-inline code-inline--long" : "code-inline");
 
@@ -33,26 +36,15 @@ export function RichText({ text }: { text: string }) {
   );
 }
 
-const CODE_LINE = /(^\s{2,}\S)|(^\s*[\w.\[\]"']+\s*[-+*/%]?=\s*\S)|(\w\(.*\))|(:\s*$)|(^\s*(print|while|for|if|elif|else|def|return|import)\b)/;
-
-function looksLikeCode(block: string) {
-  const lines = block.split("\n").filter((l) => l.trim());
-  return lines.length > 0 && lines.every((l) => CODE_LINE.test(l));
-}
-
-export function PromptWithCode({ text }: { text: string }) {
-  const parts = text.split(/\n[ \t]*\n/);
-  const first = parts.findIndex((p, i) => i > 0 && looksLikeCode(p));
-  if (first < 1) return <RichText text={text} />;
-  let last = first;
-  while (last + 1 < parts.length && looksLikeCode(parts[last + 1])) last++;
-  const before = parts.slice(0, first).join("\n\n");
-  const after = parts.slice(last + 1).join("\n\n");
-  const code = parts.slice(first, last + 1).join("\n\n").replace(/^\n+|\s+$/g, "");
+/** A prompt with its code block set apart. `style` picks pseudocode, both or Python for that block. */
+export function PromptWithCode({ text, style = "python" }: { text: string; style?: CodeStyle }) {
+  const split = splitPrompt(text);
+  if (!split) return <RichText text={text} />;
+  const { before, code, after } = split;
   return (
     <>
       <RichText text={before} />
-      <pre className="code-block">{code}</pre>
+      {style === "python" ? <pre className="code-block">{code}</pre> : <CodeView code={code} style={style} />}
       {after && <RichText text={after} />}
     </>
   );

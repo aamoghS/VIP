@@ -109,7 +109,7 @@ function Room({ code, onLeave, onJoined }: { code: string; onLeave: () => void; 
     return <JoinForm initialCode={code} onJoined={(next) => (next === code ? refresh() : onJoined(next))} />;
   }
   const team = me.team;
-  const common = { code, team, state, mission, members, me, refresh, checked: data.checked, myReflection: data.myReflection };
+  const common = { code, team, state, mission, members, codeStyle: data.codeStyles[team], me, refresh, checked: data.checked, myReflection: data.myReflection };
   let view;
   switch (state.phase) {
     case "lobby":

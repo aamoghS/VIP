@@ -17,6 +17,12 @@ export type QuizQuestion = {
   options: string[];
   answer: string;
   explanation: string;
+  /**
+   * Wording for teams that see pseudocode, for stories whose Python options do not translate cleanly.
+   * Same number of options in the same order. `answer` must be one of `options`; the answer a team
+   * submits is the string it was shown.
+   */
+  pseudo?: { prompt?: string; options: string[]; answer: string; explanation: string };
   /** 1 trace loop + if, 2 fix boundary error, 3 explain why, 4 Agile */
   objective: Objective;
   /** Suggested story points (teams re-estimate in planning). */

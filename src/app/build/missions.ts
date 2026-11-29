@@ -41,6 +41,11 @@ export const MISSIONS: SprintMission[] = [
         },
         {
           title: "Store seats in a variable",
+          pseudo: {
+            options: ["SET 120 TO remaining_seats", "remaining_seats is 120", "SHOW remaining_seats", "SET remaining_seats TO 120"],
+            answer: "SET remaining_seats TO 120",
+            explanation: "SET puts a value into a named box: the name comes right after SET and the value after TO. SET 120 TO remaining_seats has them backwards. remaining_seats is 120 only asks a question and stores nothing. SHOW remaining_seats just looks at the value.",
+          },
           story: "As the Check-in Lead, we need to start the script with 120 open seats, so that every later check-in has a number to change.",
           prompt: "Which line stores the number 120 in a variable called remaining_seats?",
           objective: 3,
@@ -314,8 +319,14 @@ export const MISSIONS: SprintMission[] = [
         },
         {
           title: "Find the end of the while line",
+          pseudo: {
+            prompt: "In pseudocode, how can you tell which lines are the body of the WHILE loop (the lines that repeat)?",
+            options: ["They come before the WHILE line", "Every line has a number in front", "They are indented under the WHILE line", "Every line is in capital letters"],
+            answer: "They are indented under the WHILE line",
+            explanation: "The lines indented under WHILE are the loop's body: they repeat while the condition is True. Lines before WHILE run once, the numbers on the mat only count lines, and capital letters are just how we write the command words.",
+          },
           story: "As the Shift Leads, we need to write the loop line correctly, so that Python knows where the repeated code begins.",
-          prompt: "Which character ends the `while` line and starts the loop's body?",
+          prompt: "In real Python code (pseudocode has no such character), which character ends the `while` line and starts the loop's body?",
           objective: 3,
           points: 1,
           options: [")", ";", ":", "{"],
@@ -468,6 +479,11 @@ export const MISSIONS: SprintMission[] = [
         },
         {
           title: "Fix the meeting-days loop",
+          pseudo: {
+            options: ["FOR day FROM 0 TO 4", "FOR day FROM 1 TO 3", "FOR day FROM 1 TO 5", "FOR day FROM 5 TO 1"],
+            answer: "FOR day FROM 1 TO 5",
+            explanation: "The loop stops at 4, so day 5 is never visited. The number after TO is included, so FOR day FROM 1 TO 5 gives 1, 2, 3, 4, 5. FROM 0 TO 4 also makes five days, but they are the wrong ones. FROM 1 TO 3 stops even sooner, and FROM 5 TO 1 starts at the end and counts the wrong way.",
+          },
           story: "As the On-call team, we need the bot to list all five meeting days, so that the attendance sheet has no missing day.",
           prompt: "The bot should print meeting days 1 through 5, but it only prints 4 days. Which line fixes it?",
           objective: 2,
@@ -481,10 +497,20 @@ export const MISSIONS: SprintMission[] = [
             "for day in range(5, 1):",
           ],
           answer: "for day in range(1, 6):",
-          explanation: "range(1, 5) stops before 5, so it gives 1, 2, 3, 4. The end value is never included, so to reach 5 you write 6. range(0, 5) gives 0 to 4, which is five days but the wrong ones. range(5, 1) gives nothing.",
+          explanation: "The loop stops at 4, but the last day must be 5. In Python, range(1, 5) stops before 5, so it gives 1, 2, 3, 4. The end value is never included, so to reach 5 you write 6. range(0, 5) gives 0 to 4, which is five days but the wrong ones. range(5, 1) gives nothing.",
         },
         {
           title: "Find where the count goes wrong",
+          pseudo: {
+            options: [
+              "Add a DISPLAY of attendance_count after each step to watch it change",
+              "Change numbers until the output looks right",
+              "Add a line at the end that subtracts 1",
+              "Re-read the whole program once without running it",
+            ],
+            answer: "Add a DISPLAY of attendance_count after each step to watch it change",
+            explanation: "Displaying the variable after each step shows exactly where the value stops matching what you expect. Reading the code once without writing values down makes it easy to skip past the bad line. Subtracting 1 at the end hides the bug instead of fixing it, and guessing numbers will break something else later.",
+          },
           story: "As the On-call team, we need a way to see the count change step by step, so that we find the exact line where it goes wrong.",
           prompt: "attendance_count is 12 when only 11 people signed in. What is the fastest way to find out why?",
           objective: 3,

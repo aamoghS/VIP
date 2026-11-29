@@ -12,6 +12,17 @@ export const teamOf = (mission: SprintMission, team: TeamId) =>
 export const questionsFor = (mission: SprintMission, team: TeamId): QuizQuestion[] =>
   teamOf(mission, team).questions;
 
+/**
+ * What a submitted answer means for a story: is it one of the options shown (Python or pseudocode
+ * wording), is it right, and which explanation goes with the wording it was given in.
+ */
+export function judgeAnswer(q: QuizQuestion, answer: string): { valid: boolean; correct: boolean; explanation: string } {
+  const inPython = q.options.includes(answer);
+  const inPseudo = !!q.pseudo && q.pseudo.options.includes(answer);
+  if (inPseudo && !inPython) return { valid: true, correct: answer === q.pseudo!.answer, explanation: q.pseudo!.explanation };
+  return { valid: inPython, correct: answer === q.answer, explanation: q.explanation };
+}
+
 /** Short card title: the first sentence of the prompt, capped. */
 export function storyTitle(q: QuizQuestion): string {
   if (q.title) return q.title;
@@ -35,6 +46,7 @@ function toPublicStory(mission: SprintMission, team: TeamId, q: QuizQuestion, in
     prompt: q.prompt,
     code: q.code,
     options: q.options,
+    pseudo: q.pseudo ? { prompt: q.pseudo.prompt, options: q.pseudo.options } : undefined,
     objective: q.objective,
     points: q.points,
     trace: q.code ? traceLayout(q.code) : null,

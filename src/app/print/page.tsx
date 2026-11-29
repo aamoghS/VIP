@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowRight, Scissors } from "lucide-react";
 import { MISSIONS } from "@/app/build/missions";
+import { STYLE_LABEL, type CodeStyle } from "@/lib/codeStyle";
+import { toPseudocode } from "@/lib/pseudocode";
 import { getMission, storyTitle, teamOf, userStoryText } from "@/lib/sprint/mission";
 import { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
 import { ROLES, ROLE_DUTIES } from "@/lib/sprint/roles";
@@ -85,7 +87,10 @@ function Picker() {
   );
 }
 
-function Sheets({ id }: { id: string }) {
+// A printed sheet is not tied to a room, so the teacher picks the style. Default: pseudocode only, since new classes start at LV1.
+const parseStyle = (v: string | undefined): CodeStyle => (v === "both" || v === "python" ? v : "pseudo");
+
+function Sheets({ id, style }: { id: string; style: CodeStyle }) {
   const mission = getMission(id);
   if (!mission) {
     return (
@@ -108,6 +113,14 @@ function Sheets({ id }: { id: string }) {
         <PrintButton />
         <Link href="/print" style={{ color: "var(--ink)", fontWeight: 700, display: "inline-flex", alignItems: "center", minHeight: 44 }}>All missions</Link>
         <span>Tip: print on cardstock, then cut along the card borders.</span>
+        <nav aria-label="Code style for the trace mats" style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+          <span>Code on the mats:</span>
+          {(["pseudo", "both", "python"] as const).map((s) => (
+            <Link key={s} href={`/print?mission=${mission.id}&style=${s}`} aria-current={s === style ? "true" : undefined} style={{ color: "var(--ink)", fontWeight: s === style ? 700 : 400, textDecoration: s === style ? "none" : "underline", minHeight: 44, display: "inline-flex", alignItems: "center" }}>
+              {STYLE_LABEL[s]}
+            </Link>
+          ))}
+        </nav>
       </div>
 
       <h1 className="page-title" style={{ ...pageTitle, marginBottom: SPACE[5] }}>
@@ -169,7 +182,10 @@ function Sheets({ id }: { id: string }) {
                         <th scope="row">
                           <div className="pm-in">
                             <span className="pm-n" aria-hidden="true">{r + 1}</span>
-                            <span className="pm-line">{line}</span>
+                            <span className="pm-line" style={style === "both" ? { flexDirection: "column", alignItems: "flex-start", justifyContent: "center", padding: "4px 10px" } : undefined}>
+                              {style === "python" ? line : toPseudocode(line)}
+                              {style === "both" ? <small style={{ fontSize: "0.8em", opacity: 0.75 }}>{line}</small> : null}
+                            </span>
                           </div>
                         </th>
                         {variables.map((v) => (
@@ -201,8 +217,8 @@ function Sheets({ id }: { id: string }) {
   );
 }
 
-export default async function PrintPage({ searchParams }: { searchParams: Promise<{ mission?: string | string[] }> }) {
-  const { mission } = await searchParams;
+export default async function PrintPage({ searchParams }: { searchParams: Promise<{ mission?: string | string[]; style?: string | string[] }> }) {
+  const { mission, style } = await searchParams;
   const id = Array.isArray(mission) ? mission[0] : mission;
-  return id ? <Sheets id={id} /> : <Picker />;
+  return id ? <Sheets id={id} style={parseStyle(Array.isArray(style) ? style[0] : style)} /> : <Picker />;
 }

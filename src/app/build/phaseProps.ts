@@ -1,3 +1,4 @@
+import type { CodeStyle } from "@/lib/codeStyle";
 import type { PublicMission, SprintState, TeamId, TraceCheck } from "@/lib/sprint/types";
 
 export type Member = { name: string; team: TeamId; seat: number };
@@ -11,6 +12,8 @@ export type PhaseProps = {
   state: SprintState;
   mission: PublicMission | null;
   members: Member[];
+  /** How this team's code is shown, set by the server from its lowest-level member. */
+  codeStyle: CodeStyle;
   me: { team: TeamId; seat: number };
   checked: CheckedStory | null;
   myReflection?: { createdAt: Date | string } | null;

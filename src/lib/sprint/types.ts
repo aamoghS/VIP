@@ -43,6 +43,8 @@ export type PublicStory = {
   prompt: string;
   code?: string;
   options: string[];
+  /** Pseudocode wording of the prompt and options, when the story has one (answers stay on the server). */
+  pseudo?: { prompt?: string; options: string[] };
   objective: Objective;
   points: Points;
   /** Trace mat layout, present only when the story has code. */
