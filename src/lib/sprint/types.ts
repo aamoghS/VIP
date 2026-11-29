@@ -58,6 +58,7 @@ export type PublicMission = {
   topicKey: string;
   topicIcon: string;
   topicColor: string;
+  minutes?: number;
   description: string;
   handoffMessage: string;
   successMessage: string;

@@ -199,6 +199,7 @@ test("2 + 2 class finishes a full sprint", async ({ browser }) => {
   }
   await expect(teacher.page.getByText("Both teams are planned.")).toBeVisible();
   await teacher.page.getByRole("button", { name: "Start work" }).click();
+  await expect(teacher.page.getByText(/of 12:00/)).toBeVisible();
 
   // Team A works. Team B waits with a clear message.
   await expect(b1.page.getByRole("heading", { name: /Locked: Team A is working/ })).toBeVisible();

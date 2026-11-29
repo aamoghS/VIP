@@ -37,7 +37,6 @@ const PHASES: { key: Phase; label: string }[] = [
   { key: "retro", label: "Retro" },
 ];
 
-const BUDGET_MS = 45 * 60 * 1000;
 const WARN_MS = 5 * 60 * 1000;
 const TEAMS: TeamId[] = ["A", "B"];
 
@@ -209,8 +208,9 @@ function Dashboard({ code }: { code: string }) {
   const noMembers = emptyTeams(state);
   const controlError = setMission.error ?? startPlanning.error ?? startWork.error ?? startRetro.error ?? newRound.error;
 
+  const budgetMs = (data.mission?.minutes ?? 45) * 60 * 1000;
   const elapsed = state.startedAt ? now - new Date(state.startedAt).getTime() : null;
-  const remaining = elapsed === null ? BUDGET_MS : BUDGET_MS - elapsed;
+  const remaining = elapsed === null ? budgetMs : budgetMs - elapsed;
   const warn = elapsed !== null && remaining < WARN_MS;
 
   const copy = async () => {
@@ -272,10 +272,10 @@ function Dashboard({ code }: { code: string }) {
         <Clock size={20} aria-hidden="true" style={{ flexShrink: 0, marginTop: 3 }} />
         <div className="timer-text">
         {elapsed === null ? (
-          <span>Timer starts when work starts. Budget <span className="nw" style={mono}>45:00</span></span>
+          <span>Timer starts when work starts. Budget <span className="nw" style={mono}>{mmss(budgetMs)}</span></span>
         ) : (
           <>
-            <span className="nw" style={{ fontSize: STEP.s1up, fontWeight: 700 }}><span style={mono}>{mmss(elapsed)}</span> of <span style={mono}>45:00</span></span>
+            <span className="nw" style={{ fontSize: STEP.s1up, fontWeight: 700 }}><span style={mono}>{mmss(elapsed)}</span> of <span style={mono}>{mmss(budgetMs)}</span></span>
             <span style={{ fontWeight: 700 }}>
               <span style={mono}>{remaining >= 0 ? mmss(remaining) : mmss(-remaining)}</span>{remaining >= 0 ? " remaining" : " over budget"}
             </span>

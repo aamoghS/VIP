@@ -67,6 +67,7 @@ export function toPublicMission(m: SprintMission): PublicMission {
     topicKey: m.topicKey,
     topicIcon: m.topicIcon,
     topicColor: m.topicColor,
+    minutes: m.minutes,
     description: m.description,
     handoffMessage: m.handoffMessage,
     successMessage: m.successMessage,

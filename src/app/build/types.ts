@@ -40,6 +40,7 @@ export type SprintMission = {
   topicColor: string;
   description: string;
   xpReward: number;
+  minutes?: number;
   groupA: {
     role: string;
     challenge: string;
