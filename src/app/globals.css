@@ -306,7 +306,7 @@ input[type="text"], input[type="password"], input[type="email"], input[type="num
 }
 
 .fade-up {
-  animation: fade-up 400ms ease-out both;
+  animation: fade-up 400ms ease-in-out both;
 }
 
 @keyframes spin-slow {
@@ -318,7 +318,7 @@ input[type="text"], input[type="password"], input[type="email"], input[type="num
 }
 
 @keyframes confetti-fly {
-  from { transform: translate(var(--cx), var(--cy)) scale(0); }
+  from { transform: translate(var(--cx), var(--cy)) rotate(0deg) scale(0); }
   to { transform: translate(var(--tx), var(--ty)) rotate(var(--rot)) scale(1); }
 }
 
