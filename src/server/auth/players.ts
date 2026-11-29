@@ -160,7 +160,8 @@ export async function saveProgress(progress: PlayerProgress, reset = false) {
   return getDb().transaction(async (tx) => {
     const [row] = await tx.select({ progress: players.progress }).from(players).where(eq(players.id, session.playerId)).for("update");
     if (!row) return null;
-    const next = reset ? emptyProgress() : mergeProgress(readProgress(row.progress), readProgress(progress));
+    // Each side is already capped, but the union can still double that. Shape the result before it is stored.
+    const next = reset ? emptyProgress() : readProgress(mergeProgress(readProgress(row.progress), readProgress(progress)));
     await tx.update(players).set({ progress: next, updatedAt: new Date() }).where(eq(players.id, session.playerId));
     return next;
   });

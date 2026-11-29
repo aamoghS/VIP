@@ -33,10 +33,10 @@ export function readProgress(value: unknown): PlayerProgress {
   const stats = isObject(row.topicStats) ? row.topicStats : {};
   return {
     xp: Number.isFinite(row.xp) ? Number(row.xp) : 0,
-    unlockedItems: entries(
+    unlockedItems: entries<{ id: string; name: string; icon: string }>(
       row.unlockedItems,
       (item) => text(item.id, MAX_SHORT) && text(item.name, MAX_SHORT) && text(item.icon, MAX_SHORT),
-    ),
+    ).map((item) => ({ id: item.id, name: item.name, icon: item.icon })),
     sprintStage: Number.isFinite(row.sprintStage) ? Number(row.sprintStage) : 1,
     questionsSolved: Number.isFinite(row.questionsSolved) ? Number(row.questionsSolved) : 0,
     teamMissionsCompleted: Number.isFinite(row.teamMissionsCompleted) ? Number(row.teamMissionsCompleted) : 0,

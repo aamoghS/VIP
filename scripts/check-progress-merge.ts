@@ -104,6 +104,19 @@ const long = readProgress({
   topicStats: { ["t".repeat(101)]: { attempted: 1, correct: 1 }, loops: 5, logic: { attempted: "x" }, ok: { attempted: 2, correct: 1 } },
 });
 check("items with a long or non-string field are dropped", long.unlockedItems.map((i) => i.id).join() === "ok");
+const extra = readProgress({ unlockedItems: [{ id: "a", name: "A", icon: "star", payload: "x".repeat(10000), nested: { a: 1 } }] });
+check("unlocked items keep only id, name, and icon", same(extra.unlockedItems, [{ id: "a", name: "A", icon: "star" }]) && Object.keys(extra.unlockedItems[0] ?? {}).join() === "id,name,icon");
+const side = (prefix: string) =>
+  progress({
+    unlockedItems: many(200, (i) => item(`${prefix}${i}`)),
+    explanations: many(200, (i) => ({ topic: `${prefix}${i}`, text: "why" })),
+    topicStats: Object.fromEntries(many(200, (i) => [`${prefix}${i}`, { attempted: 1, correct: 1 }])),
+  });
+const joined = readProgress(mergeProgress(side("a"), side("b")));
+check(
+  "a merge of two full saves is cut back to 200",
+  joined.unlockedItems.length === 200 && joined.explanations.length === 200 && Object.keys(joined.topicStats).length === 200,
+);
 check("explanations with a long topic or non-string field are dropped", long.explanations.map((e) => e.topic).join() === "loops,kept");
 check("a long explanation is cut to the limit, not dropped", long.explanations[0]?.text.length === MAX_EXPLANATION);
 check("topicStats keep only short keys with object values", Object.keys(long.topicStats).sort().join() === "logic,ok" && same(long.topicStats.logic, { attempted: 0, correct: 0 }));
