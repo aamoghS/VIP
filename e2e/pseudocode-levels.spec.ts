@@ -16,7 +16,7 @@ import { cellId, keyCells, traceLayout } from "../src/lib/sprint/trace";
 const TEACHER_CODE = process.env.E2E_TEACHER_CODE ?? "local-2x2-code";
 const PASSWORD = "sprint-pass";
 const run = Date.now().toString(36).slice(-5);
-const MISSION = MISSIONS[0];
+const MISSION = MISSIONS.find((m) => m.id === "variables")!;
 
 const XP_LV1 = 0;
 const XP_LV3 = 1100; // 500 + 600
