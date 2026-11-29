@@ -45,7 +45,8 @@ function emptyMat(story: PublicStory): string[][] {
 export function StoryCard({ code, team, story, storyState, checked, total, estimate, members, codeStyle, mySeat, onChanged }: Props) {
   const mat = story.trace && story.trace.variables.length > 0 ? story.trace : null;
   // The server picks the style from the team's lowest-level member; the trace key is still checked against the Python.
-  const style = codeStyle;
+  // Fixed with this open story (the card remounts for the next one): a level-up or a late joiner must not swap the options under the draft.
+  const [style] = useState(codeStyle);
   const variant = style === "pseudo" ? story.pseudo : undefined;
   const promptText = variant?.prompt ?? (style === "pseudo" ? pseudoInline(story.prompt) : story.prompt);
   // A pseudocode variant submits the wording it shows. Otherwise a pseudocode team sees the Python options as pseudocode but submits the Python.
