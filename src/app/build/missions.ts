@@ -486,7 +486,7 @@ export const MISSIONS: SprintMission[] = [
         {
           title: "Find where the count goes wrong",
           story: "As the On-call team, we need a way to see the count change step by step, so that we find the exact line where it goes wrong.",
-          prompt: "attendance_count is 12 when only 11 people signed in. What is the fastest way to find out why?",
+          prompt: "attendance_count is 12 when only 5 people signed in. What is the fastest way to find out why?",
           objective: 3,
           points: 2,
           options: [
@@ -545,16 +545,16 @@ export const MISSIONS: SprintMission[] = [
           explanation: "!= means 'is not equal to'. day takes the values 1, 2, 3. On day 1, total becomes 1. On day 2 the if is False, so total stays 1. On day 3, total becomes 4. 6 is what you get if you forget the if.",
         },
         {
-          title: "Trace why the count is 12",
+          title: "Trace why the count is 6",
           story: "As the Tracers, we need to trace the attendance counter, so that we find the line that makes it one too high.",
-          prompt: "11 people signed in. Trace the code. What is attendance_count at the end?",
+          prompt: "5 people signed in. Trace the code. What is attendance_count at the end?",
           objective: 1,
           points: 3,
-          code: "attendance_count = 1\nfor person in range(11):\n    attendance_count += 1",
-          traceKey: { "1:attendance_count": "1", "2:person": "0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10", "3:attendance_count": "2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12" },
+          code: "attendance_count = 1\nfor person in range(5):\n    attendance_count += 1",
+          traceKey: { "1:attendance_count": "1", "2:person": "0, 1, 2, 3, 4", "3:attendance_count": "2, 3, 4, 5, 6" },
           options: ["10", "11", "12", "13"],
           answer: "12",
-          explanation: "The count starts at 1 instead of 0. The loop adds 1 for each of the 11 people, so 1 + 11 = 12. The bug is the starting value, not the loop.",
+          explanation: "The count starts at 1 instead of 0. The loop adds 1 for each of the 5 people, so 1 + 5 = 6. The bug is the starting value, not the loop.",
         },
         {
           title: "Fix the attendance loop that stops early",
