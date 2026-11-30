@@ -22,6 +22,8 @@ export type QuestionContext = {
   /** Separate code block (sprint stories), as Python. Rendered here in the student's style. */
   code?: string;
   options: string[];
+  /** Every option string the client may submit, in any wording. A "pick" outside this list is dropped. */
+  rawOptions?: string[];
   /** Correct answer text in every wording the grader accepts (Python and pseudocode). Never sent to a hint prompt. */
   answers: string[];
   /** Final value of each traced variable, from the trace key. Used only by the leak guard. */
@@ -52,7 +54,7 @@ export function codeInStyle(code: string, style: CodeStyle): string {
 /** Student text with our delimiters removed (so it cannot close the block early), capped, in a delimited block. */
 export function studentBlock(label: string, text: string, max = STUDENT_TEXT_MAX): string {
   const clean = text
-    .replace(/<\/?\s*student_writing\s*>/gi, "")
+    .replace(/[<>]/g, "")
     .trim()
     .slice(0, max);
   return `${label}:\n${STUDENT_OPEN}\n${clean}\n${STUDENT_CLOSE}`;
@@ -68,17 +70,15 @@ function questionSection(ctx: QuestionContext): string {
 export type Prompt = { system: string; user: string };
 
 /** Hint prompt. Holds no correct answer, so the model cannot leak what it was never told. */
-export function buildHintPrompt(ctx: QuestionContext, pick?: string): Prompt {
-  const parts = [questionSection(ctx)];
-  if (pick?.trim()) parts.push(studentBlock("The student's current pick", pick, 300));
-  return { system: HINT_SYSTEM, user: parts.join("\n\n") };
+export function buildHintPrompt(ctx: QuestionContext): Prompt {
+  return { system: HINT_SYSTEM, user: questionSection(ctx) };
 }
 
 /** Feedback prompt for the student's written reason. */
 export function buildWhyPrompt(ctx: QuestionContext, reason: string, pick?: string): Prompt {
   const parts = [questionSection(ctx), `Correct answer: ${ctx.answers[0] ?? "unknown"}`];
   if (ctx.explanation) parts.push(`Why it is right: ${ctx.explanation}`);
-  if (pick?.trim()) parts.push(studentBlock("The student's pick", pick, 300));
+  if (pick && (ctx.rawOptions ?? ctx.options).includes(pick)) parts.push(studentBlock("The student's pick", pick, 300));
   parts.push(studentBlock("The student's reason", reason));
   return { system: WHY_SYSTEM, user: parts.join("\n\n") };
 }
@@ -130,7 +130,8 @@ export function practiceContext(q: Question, style: CodeStyle): QuestionContext 
     style,
     prompt: pseudo ? pseudoInline(q.question) : q.question,
     options: pseudo ? q.options.map(pseudoOption) : q.options,
-    answers: [q.currentAnswer, pseudoOption(q.currentAnswer)],
+    rawOptions: q.options,
+    answers: pseudo ? [pseudoOption(q.currentAnswer), q.currentAnswer] : [q.currentAnswer, pseudoOption(q.currentAnswer)],
     explanation: q.reasoning,
   };
 }
@@ -144,7 +145,11 @@ export function storyContext(q: QuizQuestion, style: CodeStyle): QuestionContext
     prompt: variant?.prompt ?? (pseudo ? pseudoInline(q.prompt) : q.prompt),
     code: q.code,
     options: variant?.options ?? (pseudo ? q.options.map(pseudoOption) : q.options),
-    answers: [q.answer, variant?.answer ?? q.pseudo?.answer, pseudoOption(q.answer)].filter((a): a is string => !!a),
+    rawOptions: [...q.options, ...(q.pseudo?.options ?? [])],
+    answers: (pseudo
+      ? [variant?.answer ?? pseudoOption(q.answer), q.answer, q.pseudo?.answer]
+      : [q.answer, q.pseudo?.answer, pseudoOption(q.answer)]
+    ).filter((a): a is string => !!a),
     traceFinals: finalTraceValues(q.traceKey),
     explanation: variant?.explanation ?? q.explanation,
   };
@@ -165,11 +170,15 @@ export async function askGemini({ system, user }: Prompt): Promise<string | null
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (res.status !== 200) return null;
+    if (res.status !== 200) {
+      console.warn("gemini status", res.status);
+      return null;
+    }
     const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
     return text ? text.slice(0, 400) : null;
-  } catch {
+  } catch (err) {
+    console.warn("gemini failed", err instanceof Error ? err.name : "unknown");
     return null;
   }
 }

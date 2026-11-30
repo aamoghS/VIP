@@ -291,7 +291,7 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
           <Btn
             variant="secondary"
             disabled={hintAsk.isPending}
-            onClick={() => hintAsk.mutate({ code, team, storyIndex: story.index, pick: answer || undefined })}
+            onClick={() => hintAsk.mutate({ code, team, storyIndex: story.index })}
           >
             <Lightbulb size={20} aria-hidden /> {hintAsk.isPending ? "Thinking..." : "Hint"}
           </Btn>

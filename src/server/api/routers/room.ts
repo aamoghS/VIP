@@ -204,7 +204,8 @@ async function storyAsked(input: { code: string; team: TeamId; storyIndex: numbe
     const question = mission && questionsFor(mission, input.team)[input.storyIndex];
     if (!question) return null;
     const levels = (await membersOf(room.code)).filter((m) => m.team === input.team).map((m) => getLevelFromXp(Number(m.xp)));
-    return { context: storyContext(question, teamCodeStyle(levels)) };
+    const checked = room.state.teams[input.team].stories[input.storyIndex]?.answer != null;
+    return { checked, context: storyContext(question, teamCodeStyle(levels)) };
   } catch {
     return null;
   }
@@ -409,11 +410,11 @@ export const roomRouter = createTRPCRouter({
 
   /** Hint for one story, for a member of that team. Needs no room lock and changes no room state. */
   storyHint: authedProcedure
-    .input(z.object({ code, team, storyIndex, pick: z.string().max(300).optional() }))
+    .input(z.object({ code, team, storyIndex }))
     .mutation(async ({ input, ctx }) => {
       const asked = await storyAsked(input, ctx.player);
       if (!asked) return { hint: FALLBACK_HINT };
-      return { hint: await hintFor(ctx.player.id, asked.context, input.pick) };
+      return { hint: await hintFor(ctx.player.id, asked.context) };
     }),
 
   /** One sentence on the team's written reason, sent after the check succeeded. Only the asking team sees it. */
@@ -421,7 +422,7 @@ export const roomRouter = createTRPCRouter({
     .input(z.object({ code, team, storyIndex, reason: z.string().trim().min(1).max(STUDENT_TEXT_MAX), pick: z.string().max(300).optional() }))
     .mutation(async ({ input, ctx }) => {
       const asked = await storyAsked(input, ctx.player);
-      if (!asked) return { feedback: null };
+      if (!asked || !asked.checked) return { feedback: null };
       return { feedback: await whyFeedbackFor(ctx.player.id, asked.context, input.reason, input.pick) };
     }),
 

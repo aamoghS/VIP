@@ -13,20 +13,23 @@ import {
 import { findQuestion } from "@/server/questions/pick";
 
 export const AI_MAX_PER_WINDOW = 20;
+export const AI_MAX_GLOBAL = 300;
 
 /** Counts one request, then reports whether the bucket is over its cap. A database error counts as over, so the AI path fails closed. */
 export async function overAiLimit(kind: "hint" | "why", playerId: string): Promise<boolean> {
   try {
-    return await countAttempt(`${kind}:${playerId}`, AI_MAX_PER_WINDOW);
+    const mine = await countAttempt(`${kind}:${playerId}`, AI_MAX_PER_WINDOW);
+    const all = await countAttempt("ai:all", AI_MAX_GLOBAL);
+    return mine || all;
   } catch {
     return true;
   }
 }
 
 /** Hint text from Gemini, or the fixed nudge when the cap is hit, Gemini fails, or the hint would give the answer away. */
-export async function hintFor(playerId: string, ctx: QuestionContext, pick?: string): Promise<string> {
+export async function hintFor(playerId: string, ctx: QuestionContext): Promise<string> {
   if (await overAiLimit("hint", playerId)) return FALLBACK_HINT;
-  return safeHint(await askGemini(buildHintPrompt(ctx, pick)), ctx) ?? FALLBACK_HINT;
+  return safeHint(await askGemini(buildHintPrompt(ctx)), ctx) ?? FALLBACK_HINT;
 }
 
 /** One sentence on the student's reason, or null (cap hit, Gemini failed). */
@@ -40,13 +43,13 @@ const pick = z.string().max(300).optional();
 export const coachRouter = createTRPCRouter({
   /** Practice hint. Takes the question id; the server finds the question and the student's level. */
   practiceHint: authedProcedure
-    .input(z.object({ questionId: z.number().int(), pick }))
+    .input(z.object({ questionId: z.number().int() }))
     .mutation(async ({ input, ctx }) => {
       try {
         const q = findQuestion(input.questionId);
         if (!q) return { hint: FALLBACK_HINT };
         const style = await practiceStyle(ctx.player.id);
-        return { hint: await hintFor(ctx.player.id, practiceContext(q, style), input.pick) };
+        return { hint: await hintFor(ctx.player.id, practiceContext(q, style)) };
       } catch {
         return { hint: FALLBACK_HINT };
       }

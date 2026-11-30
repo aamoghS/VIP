@@ -116,7 +116,7 @@ export default function ToolboxPage() {
 
 function Toolbox() {
   const topic = useSearchParams().get("topic");
-  const { addXp, incrementQuestionsSolved, recordAnswer, saveExplanation, topicStats, authReady, currentLevel, levelProgress } = useProgress();
+  const { addXp, incrementQuestionsSolved, recordAnswer, saveExplanation, playerName, topicStats, authReady, currentLevel, levelProgress } = useProgress();
   const [attempts, setAttempts] = useState(0);
   const [answered, setAnswered] = useState(0);
 
@@ -297,13 +297,13 @@ function Toolbox() {
               })}
             </div>
 
-          {!finished && (
+          {!finished && playerName && (
             <div style={{ marginTop: 'var(--space-4)' }}>
               <button
                 type="button"
                 className="btn"
                 disabled={hintMutation.isPending}
-                onClick={() => hintMutation.mutate({ questionId: question.id, pick: selectedAnswer ?? undefined })}
+                onClick={() => hintMutation.mutate({ questionId: question.id })}
               >
                 <Lightbulb size={16} aria-hidden="true" />
                 {hintMutation.isPending ? "Thinking..." : "Hint"}
@@ -341,7 +341,7 @@ function Toolbox() {
                       if (!question || !hasWhy) return;
                       saveExplanation(question.topic, why);
                       setWhySaved(true);
-                      whyFeedback.mutate({ questionId: question.id, why: why.trim().slice(0, 500), pick: selectedAnswer ?? undefined });
+                      if (playerName) whyFeedback.mutate({ questionId: question.id, why: why.trim().slice(0, 500), pick: selectedAnswer ?? undefined });
                     }}
                   >
                     <div>
