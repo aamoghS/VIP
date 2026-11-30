@@ -1,7 +1,9 @@
 // Pure checks for the Gemini helpers, no network, no DB: bun run check (tsx scripts/check-gemini.ts)
 import { strict as assert } from "node:assert";
 import { MISSIONS } from "../src/app/build/missions";
-import { askGemini, buildHintPrompt, buildWhyPrompt, finalTraceValues, leaksAnswer, safeHint, storyContext, studentBlock } from "../src/server/gemini";
+import { pseudoReadable, splitPrompt } from "../src/lib/pseudocode";
+import { QUESTIONS } from "../src/server/questions/bank";
+import { askGemini, buildHintPrompt, buildWhyPrompt, finalTraceValues, leaksAnswer, practiceContext, safeHint, storyContext, studentBlock } from "../src/server/gemini";
 
 // Leak guard: MCQ answer text, case-insensitive and trimmed.
 assert.equal(leaksAnswer("The answer is CatDog, so look again.", ["catdog"]), true);
@@ -59,6 +61,13 @@ const pseudoWhy = buildWhyPrompt(ctxFor("pseudo"), "because").user;
 const pseudoAnswer = ctxFor("pseudo").answers[0];
 assert.ok(pseudoWhy.includes(`Correct answer: ${pseudoAnswer}`));
 assert.ok(buildWhyPrompt(ctxFor("python"), "because").user.includes(`Correct answer: ${q.answer}`));
+
+// Practice hint in pseudo style: a question with a code block reaches the model without Python.
+const codeQ = QUESTIONS.find((x) => splitPrompt(x.question) && pseudoReadable(x))!;
+assert.ok(codeQ, "a bank question with a code block");
+const practicePseudo = buildHintPrompt(practiceContext(codeQ, "pseudo")).user;
+assert.ok(!practicePseudo.includes("print(") && !practicePseudo.includes("=="), "pseudo practice prompt has no Python");
+assert.ok(practicePseudo.includes("Code:\n"), "pseudo practice prompt carries the code block");
 
 // No key: askGemini returns null without calling fetch.
 delete process.env.GEMINI_API_KEY;

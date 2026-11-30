@@ -18,9 +18,8 @@ export const AI_MAX_GLOBAL = 300;
 /** Counts one request, then reports whether the bucket is over its cap. A database error counts as over, so the AI path fails closed. */
 export async function overAiLimit(kind: "hint" | "why", playerId: string): Promise<boolean> {
   try {
-    const mine = await countAttempt(`${kind}:${playerId}`, AI_MAX_PER_WINDOW);
-    const all = await countAttempt("ai:all", AI_MAX_GLOBAL);
-    return mine || all;
+    if (await countAttempt(`${kind}:${playerId}`, AI_MAX_PER_WINDOW)) return true;
+    return await countAttempt("ai:all", AI_MAX_GLOBAL);
   } catch {
     return true;
   }

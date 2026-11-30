@@ -4,7 +4,7 @@
 
 import type { QuizQuestion } from "@/app/build/types";
 import type { CodeStyle } from "@/lib/codeStyle";
-import { pseudoInline, pseudoOption, toPseudocode } from "@/lib/pseudocode";
+import { pseudoInline, pseudoOption, splitPrompt, toPseudocode } from "@/lib/pseudocode";
 import type { Question } from "@/server/questions/bank";
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent";
@@ -126,9 +126,12 @@ export function safeHint(hint: string | null, ctx: Pick<QuestionContext, "answer
 /** Context for a practice question, in the style the student sees. */
 export function practiceContext(q: Question, style: CodeStyle): QuestionContext {
   const pseudo = style === "pseudo";
+  const split = style === "python" ? null : splitPrompt(q.question);
+  const text = split ? [split.before, split.after].filter(Boolean).join("\n\n") : q.question;
   return {
     style,
-    prompt: pseudo ? pseudoInline(q.question) : q.question,
+    prompt: pseudo ? pseudoInline(text) : text,
+    code: split?.code,
     options: pseudo ? q.options.map(pseudoOption) : q.options,
     rawOptions: q.options,
     answers: pseudo ? [pseudoOption(q.currentAnswer), q.currentAnswer] : [q.currentAnswer, pseudoOption(q.currentAnswer)],
