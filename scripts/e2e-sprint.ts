@@ -1,6 +1,7 @@
 // Drives one full sprint against a running server, with real accounts.
 // pnpm exec tsx --env-file=.env.local scripts/e2e-sprint.ts http://localhost:3200
 // Creates accounts named e2e_<run>_* (printed at the start) so they can be cleaned up afterwards.
+// Teacher sign-up sends TEACHER_CODE, so set it to the server's teacher invite code.
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 import { MISSIONS } from "../src/app/build/missions";
@@ -20,7 +21,7 @@ async function signUp(label: string, role: "student" | "teacher"): Promise<User>
   const res = await fetch(`${base}/api/auth`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ mode: "create", name, password: "e2e-pass-1", role }),
+    body: JSON.stringify({ mode: "create", name, password: "e2e-pass-1", role, teacherCode: role === "teacher" ? process.env.TEACHER_CODE : undefined }),
   });
   if (!res.ok) throw new Error(`sign-up failed for ${name}: ${res.status} ${await res.text()}`);
   const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
@@ -61,6 +62,9 @@ async function rejectsWith(name: string, code: string, p: Promise<unknown>) {
 const mission = MISSIONS.find((m) => m.id === "loops")!;
 const WRONG_STORY = 1; // team A answers this one wrong on purpose
 const wrongAnswer = (q: { options: string[]; answer: string }) => q.options.find((o) => o !== q.answer)!;
+const FIRST_REASON = "because I traced it carefully";
+// True when a room view carries any story answer, reason, trace or correctness, or the reason text itself.
+const leaksWork = (view: unknown) => /"answer"|"reason"|"trace"|"correct"/.test(JSON.stringify(view)) || JSON.stringify(view).includes(FIRST_REASON);
 
 async function main() {
   const teacher = await signUp("teacher", "teacher");
@@ -132,7 +136,8 @@ async function main() {
   await a2.api.room.join.mutate({ code, team: "A", name: "Ignored" });
   await b1.api.room.join.mutate({ code, team: "B", name: "Beta" });
   await b2.api.room.join.mutate({ code, team: "B" });
-  await a2.api.room.join.mutate({ code, team: "A" }); // joining again changes nothing
+  const rejoin = await a2.api.room.join.mutate({ code, team: "A" }); // joining again changes nothing
+  check("join answers without the room state", !("state" in rejoin));
   await teacher.api.room.startPlanning.mutate(t);
 
   const planned = await a1.api.room.get.query({ code });
@@ -181,14 +186,25 @@ async function main() {
         }
         const mate = crew[team][1 - (i % 2)].api;
         check("room.get has no explanation before the story is checked", (await mate.room.get.query({ code })).checked === null);
-        const first = await api.room.checkAnswer.mutate({ code, team, storyIndex: 0, answer, reason: "because I traced it carefully", trace: mat });
+        const first = await api.room.checkAnswer.mutate({ code, team, storyIndex: 0, answer, reason: FIRST_REASON, trace: mat });
         check("check returns grading and explanation", first.correct && first.explanation === q.explanation);
+        check("check answers without the room state", !("state" in first));
         const seen = (await mate.room.get.query({ code })).checked;
         check("a teammate's room.get carries the explanation of the checked story", seen?.storyIndex === 0 && seen.explanation === q.explanation);
-        check("the other team's room.get carries no explanation", (await b1.api.room.get.query({ code })).checked === null);
+        const bRoom = await b1.api.room.get.query({ code });
+        check("the other team's room.get carries no explanation", bRoom.checked === null);
+
+        // Team A has answered story 0 while Team B waits: only Team A's own members and the teacher may see it.
+        const outside = (await outsider.api.room.get.query({ code })).state;
+        check("a non-member's room.get has no answers, reasons, traces or results", outside.phase === "teamA" && outside.teams.A.name === "Alpha" && outside.mine === null && outside.results === null && !leaksWork(outside));
+        check("Team B member during teamA cannot see Team A answers, reasons or traces", bRoom.state.mine?.name === "Beta" && bRoom.state.results === null && !leaksWork(bRoom.state.teams) && !JSON.stringify(bRoom.state).includes(FIRST_REASON));
+        check("a teammate's room.get has the full story", (await mate.room.get.query({ code })).state.mine?.stories[0].reason === FIRST_REASON);
+        const live = (await teacher.api.room.dashboard.query(t)).state.teams.A.stories[0];
+        check("teacher dashboard still has the answer, reason, trace and correctness", live.answer === answer && live.reason === FIRST_REASON && live.correct === true && JSON.stringify(live.trace) === JSON.stringify(mat));
+
         const again = await api.room.checkAnswer.mutate({ code, team, storyIndex: 0, answer: wrongAnswer(q), reason: "copied the explanation afterwards", trace: mat });
-        const locked = again.state.teams[team].stories[0];
-        check("first check locks answer and reason", again.correct && locked.reason === "because I traced it carefully");
+        const locked = (await mate.room.get.query({ code })).state.mine?.stories[0];
+        check("first check locks answer and reason", again.correct && locked?.reason === FIRST_REASON);
       }
       const res = await api.room.checkAnswer.mutate({ code, team, storyIndex: i, answer, reason: "because I traced it carefully", trace: mat });
       check(`${team} story ${i} graded ${i === wrongIndex ? "wrong" : "correct"}`, res.correct === (i !== wrongIndex));
@@ -213,6 +229,12 @@ async function main() {
   await playTeam("B", null);
   const review = await a1.api.room.get.query({ code });
   check("all B done moves to review", review.state.phase === "review");
+  const shown = review.state.results;
+  check(
+    "at review a member gets both teams' results without answers, reasons or traces",
+    shown?.A.stories[WRONG_STORY].correct === false && shown.B.stories.every((s) => s.correct === true) && !/"answer"|"reason"|"trace"/.test(JSON.stringify([shown, review.state.teams])),
+  );
+  check("a non-member gets no results at review", (await outsider.api.room.get.query({ code })).state.results === null);
   await rejects("reflection before retro rejected", a1.api.room.submitReflection.mutate({ code, wentWell: "x", improvement: "y", exitAnswer: "z" }));
   await rejectsWith("student cannot start retro for the class", "FORBIDDEN", a1.api.room.startRetro.mutate(t));
   await teacher.api.room.startRetro.mutate(t);
@@ -242,6 +264,10 @@ async function main() {
     [a1, a2, b1, b2].every((u, i) => dash.reflections.some((r) => r.playerName === u.name && r.team === (i < 2 ? "A" : "B") && r.seat === (i % 2) + 1)),
   );
   check("dashboard lists members", dash.members.length === 4);
+  check(
+    "dashboard state has every team's answers, reasons and traces",
+    (["A", "B"] as const).every((tm) => dash.state.teams[tm].stories.every((s) => s.answer !== null && s.reason.length > 0 && s.correct !== null)),
+  );
 
   const expectedCorrect = all.length - 1;
   const topic = dash.aggregates.round.byTopic.find((r) => r.key === mission.topic);

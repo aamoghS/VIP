@@ -7,6 +7,7 @@ import * as s from "../src/lib/sprint/state";
 import { cellId, keyCells, traceLayout } from "../src/lib/sprint/trace";
 import { checkStoryTrace, compareTrace } from "../src/lib/sprint/traceCheck";
 import type { TraceLayout } from "../src/lib/sprint/types";
+import { stateFor } from "../src/lib/sprint/view";
 
 let failed = 0;
 function check(name: string, ok: boolean) {
@@ -132,6 +133,28 @@ check("first check locks answer, reason, trace", st.teams.A.stories[0].answer ==
 check("first check locks the answer", st.teams.A.stories[0].answer === "x" && st.teams.A.stories[0].correct === true);
 st = s.completeStory(st, "A", 0, shape, now);
 check("next story opens", st.teams.A.stories[0].status === "done" && st.teams.A.stories[1].status === "doing");
+
+// stateFor: Team A has answered story 0 while Team B waits
+const json = (v: unknown) => JSON.stringify(v);
+const WORK_LEAK = /"answer"|"reason"|"trace"|"correct"/;
+const midGame = json(st);
+const outsiderView = stateFor(st, null);
+const teamAView = stateFor(st, "A");
+const teamBView = stateFor(st, "B");
+check("stateFor leaves its input untouched", json(st) === midGame);
+check(
+  "a non-member sees phase, names, joined and story progress",
+  outsiderView.phase === "teamA" &&
+    outsiderView.teams.A.name === "Alpha" &&
+    outsiderView.teams.B.joined &&
+    outsiderView.teams.A.stories.map((x) => x.status).join() === "done,doing",
+);
+check("a non-member sees no answer, reason, trace or correct", !WORK_LEAK.test(json(outsiderView)) && !json(outsiderView).includes("because of the loop"));
+check("a non-member has no own team, results or baton", outsiderView.mine === null && outsiderView.results === null && outsiderView.baton === null);
+check("Team B during teamA sees no answer, reason, trace or correct of Team A", !WORK_LEAK.test(json(teamBView.teams)) && !json(teamBView).includes("because of the loop"));
+check("a member gets their own team in full", teamAView.mine?.stories[0].answer === "x" && teamAView.mine.stories[0].reason === "because of the loop" && teamBView.mine?.goal === "Also ship");
+check("a member sees the other team's name, joined and planned but not its goal or estimates", teamAView.teams.B.name === "Beta" && teamAView.teams.B.planned && !("goal" in teamAView.teams.B) && !("estimates" in teamAView.teams.B));
+check("results stay hidden before review", teamAView.results === null && teamBView.results === null);
 st = s.recordAnswer(st, "A", 1, { answer: "x", correct: false, reason: "a long enough reason", trace: [] }, null);
 st = s.completeStory(st, "A", 1, null, now);
 check("all A done goes to standup", st.phase === "standup");
@@ -139,12 +162,26 @@ check("velocity sums estimates of done stories", s.velocity(st.teams.A) === 5);
 check("baton needs a note", throwsSprintError(() => s.passBaton(st, "   ", now)));
 st = s.passBaton(st, "A done", now);
 check("baton opens team B", st.phase === "teamB" && st.teams.B.stories[0].status === "doing" && st.baton?.note === "A done");
+check("the baton note goes to members only", stateFor(st, "B").baton?.note === "A done" && stateFor(st, "A").baton?.note === "A done" && stateFor(st, null).baton === null);
+check("Team A during teamB sees no answer, reason, trace or correct of Team B", !WORK_LEAK.test(json(stateFor(st, "A").teams)));
 st = s.recordAnswer(st, "B", 0, { answer: "x", correct: true, reason: "a long enough reason", trace: [] }, null);
 st = s.completeStory(st, "B", 0, null, now);
 check("all B done goes to review", st.phase === "review");
+const reviewView = stateFor(st, "B");
+check(
+  "at review a member gets both teams' goal, estimates and which stories were right",
+  reviewView.results?.A.goal === "Ship it" &&
+    reviewView.results.B.goal === "Also ship" &&
+    reviewView.results.A.estimates.join() === "2,3" &&
+    reviewView.results.A.stories.map((x) => x.correct).join() === "true,false" &&
+    reviewView.results.B.stories[0].correct === true,
+);
+check("review results and teams carry no answer, reason or trace", !/"answer"|"reason"|"trace"/.test(json([reviewView.results, reviewView.teams])));
+check("a non-member gets no results at review", stateFor(st, null).results === null && !WORK_LEAK.test(json(stateFor(st, null))));
 check("retro not allowed before review ends", throwsSprintError(() => s.assertRetro(st)));
 st = s.goToRetro(st, now);
 check("retro phase reached", st.phase === "retro");
+check("results are shown at review only", stateFor(st, "A").results === null);
 const next = s.newRound(st, now);
 check("newRound resets, keeps names", next.round === 2 && next.phase === "lobby" && next.teams.A.stories.length === 0 && next.baton === null);
 

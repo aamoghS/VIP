@@ -9,6 +9,7 @@ import { SprintError } from "@/lib/sprint/state";
 import { traceLayout } from "@/lib/sprint/trace";
 import { checkStoryTrace } from "@/lib/sprint/traceCheck";
 import type { SprintState, TeamId } from "@/lib/sprint/types";
+import { stateFor } from "@/lib/sprint/view";
 import { authedProcedure, createTRPCRouter, teacherProcedure, type SessionPlayer } from "@/server/api/trpc";
 import { getDb } from "@/server/db";
 import { players, reflections, roomMembers, rooms, storyResults } from "@/server/db/schema";
@@ -82,7 +83,10 @@ const asMember = (player: SessionPlayer, team?: TeamId): Check => async ({ room,
   if (team && me.team !== team) throw forbid(`You're on Team ${me.team}.`);
 };
 
-/** Simple state change, answered with the new state. */
+/**
+ * Simple state change. The answer carries no state: it would hand the caller both teams' answers, and the
+ * client reads the room through `get`, which redacts per viewer.
+ */
 const transition = (
   input: { code: string },
   change: (state: SprintState, now: string) => SprintState,
@@ -92,7 +96,7 @@ const transition = (
     input,
     async ({ state, now }) => {
       const next = change(state, now);
-      return { state: next, out: { state: next } };
+      return { state: next, out: { ok: true as const } };
     },
     check,
   );
@@ -223,7 +227,7 @@ export const roomRouter = createTRPCRouter({
         const mission = missionOf(room);
         const points = (t: TeamId) => questionsFor(mission, t).map((q) => q.points);
         const next = sprint.startPlanning(state, { A: points("A"), B: points("B") }, now);
-        return { state: next, out: { state: next } };
+        return { state: next, out: { ok: true as const } };
       },
       asOwner(ctx.player),
     ),
@@ -277,9 +281,11 @@ export const roomRouter = createTRPCRouter({
 
   // Students (any signed-in account)
 
-  get: authedProcedure
-    .input(z.object({ code }))
-    .query(async ({ input, ctx }) => view(await loadRoom(input.code), ctx.player)),
+  get: authedProcedure.input(z.object({ code })).query(async ({ input, ctx }) => {
+    const { state, ...room } = await view(await loadRoom(input.code), ctx.player);
+    // Any signed-in account with the code can read this, so the state is cut down to what this viewer may see.
+    return { ...room, state: stateFor(state, room.me?.team ?? null) };
+  }),
 
   join: authedProcedure
     .input(z.object({ code, team, name: z.string().trim().max(30).optional() }))
@@ -303,7 +309,7 @@ export const roomRouter = createTRPCRouter({
         const all = await tx.select({ team: roomMembers.team }).from(roomMembers).where(eq(roomMembers.roomCode, room.code));
         const has = new Set(all.map((m) => m.team));
         const next = sprint.syncTeams(state, { A: has.has("A"), B: has.has("B") }, { [input.team]: input.name });
-        return { state: next, out: { state: next } };
+        return { state: next, out: { ok: true as const } };
       }, asStudent(ctx.player)),
     ),
 
@@ -338,7 +344,7 @@ export const roomRouter = createTRPCRouter({
           // The first check locks the answer and the mat, so report the stored result.
           const stored = next.teams[input.team].stories[input.storyIndex];
           const traceCheck = checkStoryTrace(question, stored.trace);
-          return { state: next, out: { correct: stored.correct === true, explanation: question.explanation, traceCheck, state: next } };
+          return { state: next, out: { correct: stored.correct === true, explanation: question.explanation, traceCheck } };
         },
         asMember(ctx.player, input.team),
       ),
@@ -374,7 +380,7 @@ export const roomRouter = createTRPCRouter({
             target: [storyResults.roomCode, storyResults.round, storyResults.team, storyResults.storyIndex],
             set: row,
           });
-        return { state: next, out: { state: next } };
+        return { state: next, out: { ok: true as const } };
       },
       asMember(ctx.player, input.team),
     ),

@@ -14,10 +14,9 @@ const STATUS: Record<StoryState["status"], { word: string; Icon: typeof Lock }> 
   done: { word: "Done", Icon: CheckCircle2 },
 };
 
-export function Work({ code, team, state, mission, members, me, checked, refresh }: PhaseProps) {
+export function Work({ code, team, state, mine, mission, members, me, checked, refresh }: PhaseProps) {
   if (!mission) return <Panel><p role="status">Waiting for the mission...</p></Panel>;
   const turn = state.phase === "teamA" ? "A" : "B";
-  const mine = state.teams[team];
   const stories = mission.teams[team].stories;
   const myTurn = turn === team;
   const done = mine.stories.filter((s) => s.status === "done").length;

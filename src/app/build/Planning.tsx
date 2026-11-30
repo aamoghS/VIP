@@ -15,8 +15,7 @@ type Plan = { goal: string; estimates: number[] };
 const planKey = (plan: Plan) => `${plan.goal.trim()}|${plan.estimates.join(",")}`;
 
 export function Planning(props: PhaseProps) {
-  const { code, team, state, refresh } = props;
-  const mine = state.teams[team];
+  const { code, team, mine, refresh } = props;
   const savePlan = api.room.savePlan.useMutation();
   const markPlanned = api.room.markPlanned.useMutation();
   // The form starts over from the team plan whenever it changes, so teammates see each other's plan.
@@ -55,13 +54,13 @@ export function Planning(props: PhaseProps) {
 function PlanForm({
   team,
   state,
+  mine,
   mission,
   persist,
   submit,
   pending,
   error,
 }: PhaseProps & { persist: (value: Plan) => Promise<void>; submit: (value: Plan) => Promise<void>; pending: boolean; error?: string }) {
-  const mine = state.teams[team];
   const stories = mission?.teams[team].stories ?? [];
   const otherTeam = state.teams[other(team)];
 

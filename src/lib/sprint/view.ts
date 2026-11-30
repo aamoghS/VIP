@@ -1,0 +1,34 @@
+import type { SprintState, SprintView, TeamId, TeamPublic, TeamResult, TeamState } from "./types";
+
+const progress = (t: TeamState): TeamPublic => ({
+  name: t.name,
+  joined: t.joined,
+  planned: t.planned,
+  stories: t.stories.map(({ status }) => ({ status })),
+});
+
+const result = (t: TeamState): TeamResult => ({
+  name: t.name,
+  joined: t.joined,
+  planned: t.planned,
+  goal: t.goal,
+  estimates: t.estimates,
+  stories: t.stories.map(({ status, correct }) => ({ status, correct })),
+});
+
+/**
+ * The sprint as the viewer may see it. A member gets their own team in full and the other team's progress
+ * only. A non-member (`null`) gets names and progress for both teams. At review both teams have finished,
+ * so a member also gets each team's goal, estimates and which stories were right (answers, reasons and
+ * traces never leave the server).
+ */
+export function stateFor(state: SprintState, viewer: TeamId | null): SprintView {
+  const { teams, baton, ...rest } = state;
+  return {
+    ...rest,
+    baton: viewer ? baton : null,
+    teams: { A: progress(teams.A), B: progress(teams.B) },
+    mine: viewer ? teams[viewer] : null,
+    results: viewer && state.phase === "review" ? { A: result(teams.A), B: result(teams.B) } : null,
+  };
+}
