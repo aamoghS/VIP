@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { findQuestion } from "@/server/questions/pick";
+import { loadQuestions, questionsUnavailable } from "@/server/questions/store";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Missing questionId or studentAnswer" }, { status: 400 });
     }
 
-    const question = findQuestion(Number(questionId));
+    let all;
+    try {
+      all = await loadQuestions();
+    } catch (error) {
+      return questionsUnavailable(error);
+    }
+    const id = Number(questionId);
+    const question = all.find((q) => q.id === id);
 
     if (!question) {
       return NextResponse.json({ error: "Question not found" }, { status: 404 });

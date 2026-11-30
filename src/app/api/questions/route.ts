@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { targetTier } from "@/lib/practice/targeting";
 import { pickQuestion } from "@/server/questions/pick";
+import { loadQuestions, questionsUnavailable } from "@/server/questions/store";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +21,14 @@ export async function GET(request: Request) {
     .filter((n) => Number.isInteger(n))
     .slice(-50);
 
-  const selected = pickQuestion({ topic, tier: targetTier({ attempted, correct }), exclude });
+  let all;
+  try {
+    all = await loadQuestions();
+  } catch (error) {
+    return questionsUnavailable(error);
+  }
+
+  const selected = pickQuestion(all, { topic, tier: targetTier({ attempted, correct }), exclude });
   if (!selected) {
     return NextResponse.json({ error: "No questions found for this topic." }, { status: 404 });
   }
