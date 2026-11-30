@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import TrpcProvider from "@/components/TrpcProvider";
 
 export const metadata: Metadata = {
   title: "Practice",
@@ -6,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function PracticeLayout({ children }: { children: React.ReactNode }) {
-  return children;
+  return <TrpcProvider>{children}</TrpcProvider>;
 }

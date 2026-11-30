@@ -85,6 +85,9 @@ test("practice: pseudocode at LV1, both at LV3, Python at LV7", async ({ browser
     expect(pythonResidue(text, true), `LV1 card shows Python:\n${text}`).toEqual([]);
   }
   await codeQuestion(page);
+  // With no GEMINI_API_KEY the Hint button still answers, with the fixed nudge.
+  await page.getByRole("button", { name: "Hint" }).click();
+  await expect(page.getByText("Trace it one line at a time: write each variable's value after every line.")).toBeVisible();
   await expect(page.locator(".fade-up figcaption")).toHaveText(["Pseudocode"]);
   const pseudo = await page.locator(".fade-up pre.code-block").innerText();
   expect(pseudo).toMatch(/\b(FOR|WHILE|SET|IF|DISPLAY)\b/);
