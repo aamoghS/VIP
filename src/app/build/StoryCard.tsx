@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { CheckCircle2, ChevronDown, Circle, ClipboardCheck, Flag, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, Circle, ClipboardCheck, Flag, Lightbulb, XCircle } from "lucide-react";
 import { OptionText, PromptWithCode, RichText } from "@/components/RichText";
 import { CodeView, PseudoHint } from "@/components/CodeView";
 import { TEAM_PSEUDO_HINT, type CodeStyle } from "@/lib/codeStyle";
@@ -73,10 +73,14 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
     }
   }, []);
 
+  // Advisory AI, asked separately: the check and the save never wait on it, and a failed reply shows nothing.
+  const hintAsk = api.room.storyHint.useMutation();
+  const whyAsk = api.room.storyWhy.useMutation();
   const check = api.room.checkAnswer.useMutation({
-    onSuccess: () => {
+    onSuccess: (_result, vars) => {
       justChecked.current = true;
       onChanged();
+      whyAsk.mutate({ code, team, storyIndex: vars.storyIndex, reason: vars.reason, pick: vars.answer });
     },
   });
   const complete = api.room.completeStory.useMutation({
@@ -282,6 +286,19 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
         </div>
       </fieldset>
 
+      {!locked ? (
+        <div style={{ margin: `0 0 ${SPACE[5]}` }}>
+          <Btn
+            variant="secondary"
+            disabled={hintAsk.isPending}
+            onClick={() => hintAsk.mutate({ code, team, storyIndex: story.index })}
+          >
+            <Lightbulb size={20} aria-hidden /> {hintAsk.isPending ? "Thinking..." : "Hint"}
+          </Btn>
+          <p aria-live="polite" style={{ ...hint, marginTop: SPACE[2] }}>{hintAsk.data?.hint}</p>
+        </div>
+      ) : null}
+
       <div style={{ marginBottom: SPACE[5] }}>
         <label htmlFor={`reason-${story.index}`} style={labelStyle}>Why? Write your reason (at least {MIN_REASON} characters)</label>
         <textarea
@@ -353,6 +370,9 @@ export function StoryCard({ code, team, story, storyState, checked, total, estim
                   </ul>
                 ) : null}
               </div>
+            ) : null}
+            {whyAsk.isPending || whyAsk.data?.feedback ? (
+              <p style={{ margin: `${SPACE[3]} 0 0`, lineHeight: 1.6 }}>{whyAsk.isPending ? "Thinking..." : whyAsk.data?.feedback}</p>
             ) : null}
           </div>
         ) : null}

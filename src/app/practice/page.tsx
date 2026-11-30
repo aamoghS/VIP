@@ -10,7 +10,8 @@ import { PromptWithCode, OptionText } from "@/components/RichText";
 import { PseudoHint } from "@/components/CodeView";
 import { codeStyleForLevel, type CodeStyle } from "@/lib/codeStyle";
 import { pseudoExplain, pseudoInline, pseudoOption } from "@/lib/pseudocode";
-import { CheckCircle, Lock, XCircle, Loader2, ArrowRight } from "lucide-react";
+import { CheckCircle, Lock, XCircle, Loader2, ArrowRight, Lightbulb } from "lucide-react";
+import { api } from "@/trpc/react";
 
 type Question = {
   id: number;
@@ -115,7 +116,7 @@ export default function ToolboxPage() {
 
 function Toolbox() {
   const topic = useSearchParams().get("topic");
-  const { addXp, incrementQuestionsSolved, recordAnswer, saveExplanation, topicStats, authReady, currentLevel, levelProgress } = useProgress();
+  const { addXp, incrementQuestionsSolved, recordAnswer, saveExplanation, playerName, topicStats, authReady, currentLevel, levelProgress } = useProgress();
   const [attempts, setAttempts] = useState(0);
   const [answered, setAnswered] = useState(0);
 
@@ -137,6 +138,10 @@ function Toolbox() {
     enabled: authReady,
     staleTime: Infinity,
   });
+
+  // Advisory AI: a failed or missing reply never blocks anything. Both are reset in handleNextQuestion.
+  const hintMutation = api.coach.practiceHint.useMutation();
+  const whyFeedback = api.coach.practiceWhy.useMutation();
 
   const explain = (text: string) => (question?.style === "pseudo" ? pseudoExplain(text) : text);
 
@@ -201,6 +206,8 @@ function Toolbox() {
     setWhy("");
     setWhyTouched(false);
     setWhySaved(false);
+    hintMutation.reset();
+    whyFeedback.reset();
     setRound((n) => n + 1);
   };
 
@@ -290,6 +297,23 @@ function Toolbox() {
               })}
             </div>
 
+          {!finished && playerName && (
+            <div style={{ marginTop: 'var(--space-4)' }}>
+              <button
+                type="button"
+                className="btn"
+                disabled={hintMutation.isPending}
+                onClick={() => hintMutation.mutate({ questionId: question.id })}
+              >
+                <Lightbulb size={16} aria-hidden="true" />
+                {hintMutation.isPending ? "Thinking..." : "Hint"}
+              </button>
+              <p aria-live="polite" className="meta" style={{ marginTop: 'var(--space-2)', maxWidth: '46rem' }}>
+                {hintMutation.data?.hint}
+              </p>
+            </div>
+          )}
+
           <div aria-live="polite">
             {evaluateMutation.isError && (
               <p style={{ marginTop: 'var(--space-3)', color: 'var(--bad)' }}>Could not check that answer. Pick it again.</p>
@@ -317,6 +341,7 @@ function Toolbox() {
                       if (!question || !hasWhy) return;
                       saveExplanation(question.topic, why);
                       setWhySaved(true);
+                      if (playerName) whyFeedback.mutate({ questionId: question.id, why: why.trim().slice(0, 500), pick: selectedAnswer ?? undefined });
                     }}
                   >
                     <div>
@@ -343,6 +368,9 @@ function Toolbox() {
                   </form>
                 )}
                 {whySaved && <p className="meta" style={{ marginTop: 'var(--space-3)' }}>Reason saved.</p>}
+                <p aria-live="polite" className="meta" style={{ marginTop: 'var(--space-2)', maxWidth: '46rem' }}>
+                  {whyFeedback.isPending ? "Thinking..." : whyFeedback.data?.feedback}
+                </p>
 
                 {finished && (
                   <button type="button" className="btn btn-primary" onClick={handleNextQuestion} style={{ marginTop: 'var(--space-5)' }}>

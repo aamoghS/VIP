@@ -14,6 +14,8 @@ import { checkStoryTrace } from "@/lib/sprint/traceCheck";
 import type { SprintState, TeamId } from "@/lib/sprint/types";
 import { signInBucket } from "@/server/auth/players";
 import { LIMITED_MESSAGE, SIGN_IN_MAX, clearFailures, countAttempt, isLockedOut } from "@/server/auth/rateLimit";
+import { hintFor, whyFeedbackFor } from "@/server/api/routers/coach";
+import { FALLBACK_HINT, STUDENT_TEXT_MAX, storyContext } from "@/server/gemini";
 import { authedProcedure, createTRPCRouter, teacherProcedure, type SessionPlayer } from "@/server/api/trpc";
 import { getDb } from "@/server/db";
 import { players, reflections, roomMembers, rooms, storyResults } from "@/server/db/schema";
@@ -185,6 +187,28 @@ async function loadRoom(roomCode: string) {
   const [room] = await getDb().select().from(rooms).where(eq(rooms.code, roomCode)).limit(1);
   if (!room) throw new TRPCError({ code: "NOT_FOUND", message: "Room not found." });
   return room;
+}
+
+/**
+ * Membership check and prompt context for a story hint or feedback request. Throws FORBIDDEN for a non-member
+ * (same rule as checkAnswer). Returns null when the AI cannot be asked (no mission, no such story, database error),
+ * so the caller falls back.
+ */
+async function storyAsked(input: { code: string; team: TeamId; storyIndex: number }, player: SessionPlayer) {
+  const room = await loadRoom(input.code);
+  const me = await membership(getDb(), room.code, player.id);
+  if (!me) throw forbid("Join a team first.");
+  if (me.team !== input.team) throw forbid(`You're on Team ${me.team}.`);
+  try {
+    const mission = getMission(room.missionId);
+    const question = mission && questionsFor(mission, input.team)[input.storyIndex];
+    if (!question) return null;
+    const levels = (await membersOf(room.code)).filter((m) => m.team === input.team).map((m) => getLevelFromXp(Number(m.xp)));
+    const checked = room.state.teams[input.team].stories[input.storyIndex]?.answer != null;
+    return { checked, context: storyContext(question, teamCodeStyle(levels)) };
+  } catch {
+    return null;
+  }
 }
 
 export const roomRouter = createTRPCRouter({
@@ -383,6 +407,24 @@ export const roomRouter = createTRPCRouter({
         asMember(ctx.player, input.team),
       ),
     ),
+
+  /** Hint for one story, for a member of that team. Needs no room lock and changes no room state. */
+  storyHint: authedProcedure
+    .input(z.object({ code, team, storyIndex }))
+    .mutation(async ({ input, ctx }) => {
+      const asked = await storyAsked(input, ctx.player);
+      if (!asked) return { hint: FALLBACK_HINT };
+      return { hint: await hintFor(ctx.player.id, asked.context) };
+    }),
+
+  /** One sentence on the team's written reason, sent after the check succeeded. Only the asking team sees it. */
+  storyWhy: authedProcedure
+    .input(z.object({ code, team, storyIndex, reason: z.string().trim().min(1).max(STUDENT_TEXT_MAX), pick: z.string().max(300).optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const asked = await storyAsked(input, ctx.player);
+      if (!asked || !asked.checked) return { feedback: null };
+      return { feedback: await whyFeedbackFor(ctx.player.id, asked.context, input.reason, input.pick) };
+    }),
 
   completeStory: authedProcedure.input(z.object({ code, team, storyIndex })).mutation(({ input, ctx }) =>
     mutate(
