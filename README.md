@@ -1,0 +1,1 @@
+--> fix the vip project into a real deployable into the classroom 
