@@ -1,5 +1,5 @@
 // Pure logic checks, no DB: pnpm exec tsx scripts/check-progress-merge.ts
-import { mergeProgress } from "../src/server/auth/mergeProgress";
+import { mergeProgress, progressAfterWrite } from "../src/server/auth/mergeProgress";
 import { MAX_EXPLANATION, readProgress } from "../src/server/auth/progressShape";
 import type { PlayerProgress } from "../src/server/auth/players";
 
@@ -17,6 +17,7 @@ const progress = (over: Partial<PlayerProgress> = {}): PlayerProgress => ({
   teamMissionsCompleted: 0,
   topicStats: {},
   explanations: [],
+  generation: 0,
   ...over,
 });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -104,10 +105,52 @@ const long = readProgress({
   topicStats: { ["t".repeat(101)]: { attempted: 1, correct: 1 }, loops: 5, logic: { attempted: "x" }, ok: { attempted: 2, correct: 1 } },
 });
 check("items with a long or non-string field are dropped", long.unlockedItems.map((i) => i.id).join() === "ok");
+const extra = readProgress({ unlockedItems: [{ id: "a", name: "A", icon: "star", payload: "x".repeat(10000), nested: { a: 1 } }] });
+check("unlocked items keep only id, name, and icon", same(extra.unlockedItems, [{ id: "a", name: "A", icon: "star" }]) && Object.keys(extra.unlockedItems[0] ?? {}).join() === "id,name,icon");
+const side = (prefix: string) =>
+  progress({
+    unlockedItems: many(200, (i) => item(`${prefix}${i}`)),
+    explanations: many(200, (i) => ({ topic: `${prefix}${i}`, text: "why" })),
+    topicStats: Object.fromEntries(many(200, (i) => [`${prefix}${i}`, { attempted: 1, correct: 1 }])),
+  });
+const joined = readProgress(mergeProgress(side("a"), side("b")));
+check(
+  "a merge of two full saves is cut back to 200",
+  joined.unlockedItems.length === 200 && joined.explanations.length === 200 && Object.keys(joined.topicStats).length === 200,
+);
 check("explanations with a long topic or non-string field are dropped", long.explanations.map((e) => e.topic).join() === "loops,kept");
 check("a long explanation is cut to the limit, not dropped", long.explanations[0]?.text.length === MAX_EXPLANATION);
 check("topicStats keep only short keys with object values", Object.keys(long.topicStats).sort().join() === "logic,ok" && same(long.topicStats.logic, { attempted: 0, correct: 0 }));
 check("a non-object comes back as empty progress", same(readProgress(null), progress()) && same(readProgress("x"), progress()));
+
+// reset generation
+const rich = progress({
+  xp: 200,
+  questionsSolved: 5,
+  teamMissionsCompleted: 1,
+  sprintStage: 3,
+  unlockedItems: [item("a")],
+  explanations: [{ topic: "loops", text: "why" }],
+  topicStats: { loops: { attempted: 4, correct: 3 } },
+});
+const wiped = progressAfterWrite(rich, rich, true);
+check(
+  "reset replaces the row and bumps the generation",
+  wiped.generation === 1 &&
+    wiped.xp === 0 &&
+    wiped.questionsSolved === 0 &&
+    wiped.teamMissionsCompleted === 0 &&
+    wiped.sprintStage === 1 &&
+    wiped.unlockedItems.length === 0 &&
+    wiped.explanations.length === 0 &&
+    Object.keys(wiped.topicStats).length === 0,
+);
+check("a save from before the reset cannot merge back", same(progressAfterWrite(wiped, rich), wiped));
+const earned = progressAfterWrite(wiped, progress({ xp: 15, questionsSolved: 1, generation: 1 }));
+check("a save from the new generation still merges upward", earned.xp === 15 && earned.questionsSolved === 1 && earned.generation === 1);
+check("the same generation still cannot lower a counter", progressAfterWrite(progress({ xp: 40, generation: 1 }), progress({ xp: 10, generation: 1 })).xp === 40);
+check("resetting again bumps the generation", progressAfterWrite(wiped, wiped, true).generation === 2);
+check("a missing generation on an old row still merges", progressAfterWrite(progress({ xp: 40 }), progress({ xp: 55 })).xp === 55);
 
 if (failed) {
   console.log(`${failed} FAILED`);
