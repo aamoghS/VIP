@@ -1,5 +1,5 @@
 import type { CodeStyle } from "@/lib/codeStyle";
-import type { PublicMission, SprintState, TeamId, TraceCheck } from "@/lib/sprint/types";
+import type { PublicMission, SprintView, TeamId, TeamState, TraceCheck } from "@/lib/sprint/types";
 
 export type Member = { name: string; team: TeamId; seat: number };
 
@@ -9,7 +9,9 @@ export type CheckedStory = { storyIndex: number; explanation: string; traceCheck
 export type PhaseProps = {
   code: string;
   team: TeamId;
-  state: SprintState;
+  state: SprintView;
+  /** The viewer's own team in full. The other team is in `state.teams`, progress only. */
+  mine: TeamState;
   mission: PublicMission | null;
   members: Member[];
   /** How this team's code is shown, set by the server from its lowest-level member. */

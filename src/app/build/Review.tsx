@@ -6,13 +6,20 @@ import { velocity } from "@/lib/sprint/state";
 import { OBJECTIVE_LABEL } from "@/lib/sprint/objectives";
 import { Badge, INK2, MONO, Panel, SPACE, STEP, cardTitle, heading, hint } from "./ui";
 import { RichText } from "@/components/RichText";
+import type { SprintResults } from "@/lib/sprint/types";
 import type { PhaseProps } from "./phaseProps";
 
-export function Review({ code, team, state, mission }: PhaseProps) {
+/** The room only sends both teams' results during review, so there is nothing to show without them. */
+export function Review(props: PhaseProps) {
+  const { results } = props.state;
+  return results ? <ReviewBody {...props} results={results} /> : null;
+}
+
+function ReviewBody({ code, team, state, results, mission }: PhaseProps & { results: SprintResults }) {
   const { addXp, incrementTeamMissions } = useProgress();
 
   const teams = (["A", "B"] as const).map((t) => {
-    const ts = state.teams[t];
+    const ts = results[t];
     const done = ts.stories.filter((s) => s.status === "done");
     return { id: t, ts, done: done.length, correct: done.filter((s) => s.correct).length, velocity: velocity(ts) };
   });
@@ -24,7 +31,7 @@ export function Review({ code, team, state, mission }: PhaseProps) {
   const strugglingObjectives = [
     ...new Set(
       (["A", "B"] as const).flatMap((t) =>
-        state.teams[t].stories.flatMap((s, i) => {
+        results[t].stories.flatMap((s, i) => {
           const story = mission?.teams[t].stories[i];
           return story && s.status === "done" && s.correct === false ? [story.objective] : [];
         }),

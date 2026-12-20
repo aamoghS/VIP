@@ -29,6 +29,27 @@ export type SprintState = {
   baton: { note: string; at: string } | null;
 };
 
+/** A team as the other team and non-members see it: names and progress, never an answer, reason, trace or result. */
+export type TeamPublic = Pick<TeamState, "name" | "joined" | "planned"> & { stories: Pick<StoryState, "status">[] };
+
+/** A team's outcome, shown to members at sprint review: goal, estimates and which stories were right. No answer, reason or trace. */
+export type TeamResult = Pick<TeamState, "name" | "joined" | "planned" | "goal" | "estimates"> & {
+  stories: Pick<StoryState, "status" | "correct">[];
+};
+
+export type SprintResults = Record<TeamId, TeamResult>;
+
+/**
+ * The sprint as one viewer may see it (`stateFor`). `mine` is the viewer's own team in full, null for a
+ * non-member. `results` holds both teams' outcomes during review, null otherwise. The baton note is
+ * for members only, so it is null for a non-member.
+ */
+export type SprintView = Omit<SprintState, "teams"> & {
+  teams: Record<TeamId, TeamPublic>;
+  mine: TeamState | null;
+  results: SprintResults | null;
+};
+
 export type TraceLayout = { lines: string[]; variables: string[] };
 
 /** A key cell the student got wrong. `row` is the 1-based line number shown on the mat. */

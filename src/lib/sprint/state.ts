@@ -206,5 +206,5 @@ export const newRound = (state: SprintState, now: string): SprintState => ({
 });
 
 /** Velocity: the team's estimates summed over its Done stories. */
-export const velocity = (team: TeamState): number =>
+export const velocity = (team: { estimates: number[]; stories: Pick<StoryState, "status">[] }): number =>
   team.stories.reduce((sum, st, i) => sum + (st.status === "done" ? (team.estimates[i] ?? 0) : 0), 0);
