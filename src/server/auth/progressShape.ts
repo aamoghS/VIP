@@ -1,3 +1,4 @@
+import { progressGeneration } from "./mergeProgress";
 import type { PlayerProgress } from "./players";
 
 // The app has a few topics and one explanation per topic, so these never cut real data.
@@ -14,6 +15,7 @@ export const emptyProgress = (): PlayerProgress => ({
   teamMissionsCompleted: 0,
   topicStats: {},
   explanations: [],
+  generation: 0,
 });
 
 const isObject = (item: unknown): item is Record<string, unknown> => !!item && typeof item === "object";
@@ -33,10 +35,10 @@ export function readProgress(value: unknown): PlayerProgress {
   const stats = isObject(row.topicStats) ? row.topicStats : {};
   return {
     xp: Number.isFinite(row.xp) ? Number(row.xp) : 0,
-    unlockedItems: entries(
+    unlockedItems: entries<{ id: string; name: string; icon: string }>(
       row.unlockedItems,
       (item) => text(item.id, MAX_SHORT) && text(item.name, MAX_SHORT) && text(item.icon, MAX_SHORT),
-    ),
+    ).map((item) => ({ id: item.id, name: item.name, icon: item.icon })),
     sprintStage: Number.isFinite(row.sprintStage) ? Number(row.sprintStage) : 1,
     questionsSolved: Number.isFinite(row.questionsSolved) ? Number(row.questionsSolved) : 0,
     teamMissionsCompleted: Number.isFinite(row.teamMissionsCompleted) ? Number(row.teamMissionsCompleted) : 0,
@@ -54,5 +56,6 @@ export function readProgress(value: unknown): PlayerProgress {
       row.explanations,
       (item) => text(item.topic, MAX_SHORT) && typeof item.text === "string",
     ).map((e) => ({ topic: e.topic, text: e.text.slice(0, MAX_EXPLANATION) })),
+    generation: progressGeneration(row.generation),
   };
 }

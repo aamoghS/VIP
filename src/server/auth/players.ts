@@ -4,9 +4,9 @@ import { and, eq, gt, lte } from "drizzle-orm";
 import { env } from "@/env";
 import { getDb } from "@/server/db";
 import { players, sessions, type Role } from "@/server/db/schema";
-import { mergeProgress } from "./mergeProgress";
+import { progressAfterWrite } from "./mergeProgress";
 import { LIMITED_MESSAGE, SIGN_IN_MAX, TEACHER_CODE_MAX, clearFailures, countAttempt } from "./rateLimit";
-import { emptyProgress, readProgress } from "./progressShape";
+import { readProgress } from "./progressShape";
 
 export const SESSION_COOKIE = "vip_session";
 const COOKIE = SESSION_COOKIE;
@@ -19,6 +19,7 @@ export type PlayerProgress = {
   teamMissionsCompleted: number;
   topicStats: Record<string, { attempted: number; correct: number }>;
   explanations: { topic: string; text: string }[];
+  generation: number;
 };
 
 function hashPassword(password: string) {
@@ -166,7 +167,7 @@ export async function signOut() {
 /**
  * Saves a player's progress and returns what is now stored, or null when not signed in.
  * A normal save merges into the stored copy, so an older tab or device cannot lower anything.
- * `reset` replaces it with a fresh start instead.
+ * `reset` replaces it and bumps the generation, so a save from before that reset cannot merge back.
  */
 export async function saveProgress(progress: PlayerProgress, reset = false) {
   const jar = await cookies();
@@ -182,7 +183,10 @@ export async function saveProgress(progress: PlayerProgress, reset = false) {
   return getDb().transaction(async (tx) => {
     const [row] = await tx.select({ progress: players.progress }).from(players).where(eq(players.id, session.playerId)).for("update");
     if (!row) return null;
-    const next = reset ? emptyProgress() : mergeProgress(readProgress(row.progress), readProgress(progress));
+    const stored = readProgress(row.progress);
+    // `{ reset: true }` is not a progress snapshot. Ignore it, and ignore any save from an older generation.
+    // Each side is already capped, but the union can still double that. Shape the result before it is stored.
+    const next = readProgress(progressAfterWrite(stored, reset ? stored : readProgress(progress), reset));
     await tx.update(players).set({ progress: next, updatedAt: new Date() }).where(eq(players.id, session.playerId));
     return next;
   });
