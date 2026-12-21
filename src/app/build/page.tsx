@@ -103,14 +103,14 @@ function Room({ code, onLeave, onJoined }: { code: string; onLeave: () => void; 
     );
   }
 
-  const { state, mission, members, me } = data;
+  const { state, mission, members, me, codeStyle } = data;
   const mine = state.mine;
-  if (!me || !mine) {
+  if (!me || !mine || !codeStyle) {
     // A different code opens that room. The same code just reloads this one.
     return <JoinForm initialCode={code} onJoined={(next) => (next === code ? refresh() : onJoined(next))} />;
   }
   const team = me.team;
-  const common = { code, team, state, mine, mission, members, codeStyle: data.codeStyles[team], me, refresh, checked: data.checked, myReflection: data.myReflection };
+  const common = { code, team, state, mine, mission, members, codeStyle, me, refresh, checked: data.checked, myReflection: data.myReflection };
   let view;
   switch (state.phase) {
     case "lobby":

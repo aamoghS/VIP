@@ -196,9 +196,9 @@ check("baton needs a note", throwsSprintError(() => s.passBaton(st, "   ", now))
 st = s.passBaton(st, "A done", now);
 check("baton opens team B", st.phase === "teamB" && st.teams.B.stories[0].status === "doing" && st.baton?.note === "A done");
 check(
-  "the baton note goes to members only",
+  "the baton note goes to Team B only",
   stateFor(st, "B").baton?.note === "A done" &&
-    stateFor(st, "A").baton?.note === "A done" &&
+    stateFor(st, "A").baton === null &&
     stateFor(st, null).baton === null &&
     !json(stateFor(st, null)).includes("A done"),
 );

@@ -42,7 +42,7 @@ export type SprintResults = Record<TeamId, TeamResult>;
 /**
  * The sprint as one viewer may see it (`stateFor`). `mine` is the viewer's own team in full, null for a
  * non-member. `results` holds both teams' outcomes during review, null otherwise. The baton note is
- * for members only, so it is null for a non-member.
+ * for Team B only, so it is null for Team A and a non-member.
  */
 export type SprintView = Omit<SprintState, "teams"> & {
   teams: Record<TeamId, TeamPublic>;

@@ -345,9 +345,16 @@ export const roomRouter = createTRPCRouter({
   // Students (any signed-in account)
 
   get: authedProcedure.input(z.object({ code })).query(async ({ input, ctx }) => {
-    const { state, ...room } = await view(await loadRoom(input.code), ctx.player);
-    // Any signed-in account with the code can read this, so the state is cut down to what this viewer may see.
-    return { ...room, state: stateFor(state, room.me?.team ?? null) };
+    const { state, members, codeStyles, ...room } = await view(await loadRoom(input.code), ctx.player);
+    // Any signed-in account with the code can read this, so it is cut down to what this viewer may see:
+    // the state per `stateFor`, and the roster and code style of the viewer's own team only.
+    const team = room.me?.team ?? null;
+    return {
+      ...room,
+      state: stateFor(state, team),
+      members: team ? members.filter((m) => m.team === team) : [],
+      codeStyle: team ? codeStyles[team] : null,
+    };
   }),
 
   join: authedProcedure
@@ -357,7 +364,8 @@ export const roomRouter = createTRPCRouter({
         const existing = await membership(tx, room.code, ctx.player.id);
         if (!existing || existing.team !== input.team) {
           if (existing) {
-            if (state.phase !== "lobby" && state.phase !== "planning") throw bad("You can only switch teams before work starts.");
+            // A member sees their team's draft plan, so switching after planning starts would let a student peek at the other team's plan.
+            if (state.phase !== "lobby") throw bad("You can only switch teams before planning starts.");
             await tx.delete(roomMembers).where(eq(roomMembers.id, existing.id));
           }
           const onTeam = await tx

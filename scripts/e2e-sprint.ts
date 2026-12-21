@@ -141,8 +141,10 @@ async function main() {
 
   const planned = await a1.api.room.get.query({ code });
   check("planning phase, teams joined, first group name sticks", planned.state.phase === "planning" && planned.state.teams.A.name === "Alpha" && planned.state.teams.B.joined);
-  const seatKeys = [`A:1:${a1.name}`, `A:2:${a2.name}`, `B:1:${b1.name}`, `B:2:${b2.name}`];
-  check("members listed with seats", seatKeys.every((k) => planned.members.some((m) => `${m.team}:${m.seat}:${m.name}` === k)));
+  const seatKeys = [`A:1:${a1.name}`, `A:2:${a2.name}`];
+  check("own team's members listed with seats, other team's not", planned.members.length === 2 && seatKeys.every((k) => planned.members.some((m) => `${m.team}:${m.seat}:${m.name}` === k)));
+  const outsiderRoom = await outsider.api.room.get.query({ code });
+  check("a non-member gets no roster or code style", outsiderRoom.members.length === 0 && outsiderRoom.codeStyle === null);
   check("me reflects own team and seat", planned.me?.team === "A" && planned.me.seat === 1 && (await b2.api.room.get.query({ code })).me?.seat === 2);
   check("room.get mission has no answer, explanation or trace key", !/"answer"|"explanation"|"traceKey"/.test(JSON.stringify(planned.mission)));
 
@@ -151,6 +153,7 @@ async function main() {
   const nB = mission.groupB.questions.length;
   await rejectsWith("Team B member cannot plan for Team A", "FORBIDDEN", b1.api.room.savePlan.mutate({ code, team: "A", goal: "sneaky", estimates: Array(nA).fill(1) }));
   await a1.api.room.savePlan.mutate({ code, team: "A", goal: "Finish all of A", estimates: Array(nA).fill(2) });
+  await rejectsWith("cannot switch into a team that has started its plan", "BAD_REQUEST", b1.api.room.join.mutate({ code, team: "A" }));
   await rejects("markPlanned without goal rejected", b1.api.room.markPlanned.mutate({ code, team: "B" }));
   await a2.api.room.markPlanned.mutate({ code, team: "A" });
   await b1.api.room.savePlan.mutate({ code, team: "B", goal: "Finish all of B", estimates: Array(nB).fill(3) });
@@ -227,6 +230,7 @@ async function main() {
   const teamB = await b1.api.room.get.query({ code });
   check("baton passed, Team B open with note", teamB.state.phase === "teamB" && teamB.state.baton?.note.startsWith("Team A") === true);
   check("a non-member does not receive the baton note", (await outsider.api.room.get.query({ code })).state.baton === null);
+  check("Team A does not receive its own baton note back", (await a1.api.room.get.query({ code })).state.baton === null);
 
   await playTeam("B", null);
   const review = await a1.api.room.get.query({ code });
@@ -291,10 +295,7 @@ async function main() {
   await outsider.api.room.markPlanned.mutate({ ...lone, team: "A" });
   await rejectsWith("startWork rejected while Team B is empty", "BAD_REQUEST", teacher.api.room.startWork.mutate(lone));
   await rejectsWith("forced startWork rejected while Team B is empty", "BAD_REQUEST", teacher.api.room.startWork.mutate({ ...lone, force: true }));
-  await outsider.api.room.join.mutate({ ...lone, team: "B" });
-  const moved = (await teacher.api.room.dashboard.query(lone)).state;
-  check("switching teams empties Team A: no name, not joined, not planned", !moved.teams.A.joined && moved.teams.A.name === "" && !moved.teams.A.planned && moved.teams.B.joined);
-  await rejectsWith("forced startWork rejected while Team A is empty", "BAD_REQUEST", teacher.api.room.startWork.mutate({ ...lone, force: true }));
+  await rejectsWith("cannot switch teams once planning starts", "BAD_REQUEST", outsider.api.room.join.mutate({ ...lone, team: "B" }));
   check("the empty-team room is still planning", (await teacher.api.room.dashboard.query(lone)).state.phase === "planning");
 
   await rejectsWith("second teacher cannot start a new round", "FORBIDDEN", teacher2.api.room.newRound.mutate(t));
