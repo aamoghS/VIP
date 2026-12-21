@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { codeStyleForLevel } from "@/lib/codeStyle";
 import { practiceTier, targetTier } from "@/lib/practice/targeting";
 import { pickQuestion } from "@/server/questions/pick";
+import { loadQuestions, questionsUnavailable } from "@/server/questions/store";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,14 @@ export async function GET(request: Request) {
   const level = Math.min(100, Math.max(1, Math.floor(count(search.get("level")) || 1)));
   const tier = practiceTier({ level, levelProgress: count(search.get("progress")), perf: targetTier({ attempted, correct }) });
 
-  const selected = pickQuestion({ topic, tier, exclude, style: codeStyleForLevel(level), maxTier: tier });
+  let all;
+  try {
+    all = await loadQuestions();
+  } catch (error) {
+    return questionsUnavailable(error);
+  }
+
+  const selected = pickQuestion(all, { topic, tier, exclude, style: codeStyleForLevel(level), maxTier: tier });
   if (!selected) {
     return NextResponse.json({ error: "No questions found for this topic." }, { status: 404 });
   }

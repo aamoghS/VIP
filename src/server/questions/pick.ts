@@ -1,10 +1,25 @@
-import { CRITICAL_THINKING_QUESTIONS, QUESTIONS, type Question } from "./bank";
+import type { questions } from "@/server/db/schema";
+import type { Question } from "./bank";
 import type { Tier } from "@/lib/practice/targeting";
 import type { CodeStyle } from "@/lib/codeStyle";
 import { pseudoReadable } from "@/lib/pseudocode";
 
-const ALL: Question[] = [...QUESTIONS, ...CRITICAL_THINKING_QUESTIONS];
-const BY_ID = new Map(ALL.map((q) => [q.id, q]));
+export type QuestionRow = typeof questions.$inferSelect;
+
+/** The one place a `questions` row becomes a Question. `critical` is not used by selection. */
+export function rowToQuestion(row: QuestionRow): Question {
+  return {
+    id: row.id,
+    topic: row.topic,
+    type: row.type,
+    question: row.prompt,
+    options: row.options,
+    currentAnswer: row.currentAnswer,
+    reasoning: row.reasoning,
+    complexity: row.complexity ?? undefined,
+    bloomLevel: (row.bloomLevel ?? undefined) as Question["bloomLevel"],
+  };
+}
 
 export function tierOf(q: Question): Tier {
   if (q.id >= 900) return (q.complexity ?? 2) >= 3 ? 3 : 2;
@@ -14,19 +29,20 @@ export function tierOf(q: Question): Tier {
   return 1;
 }
 
-export function findQuestion(id: number): Question | undefined {
-  return BY_ID.get(id);
+export function findQuestion(all: Question[], id: number): Question | undefined {
+  return all.find((q) => q.id === id);
 }
 
 export type PublicQuestion = Pick<Question, "id" | "topic" | "type" | "question" | "options" | "complexity" | "bloomLevel"> & {
   tier: Tier;
 };
 
-const READABLE = new Map<number, boolean>();
+// Keyed by the object, not the id: a reload from the table builds new objects, so an edited question is judged again.
+const READABLE = new WeakMap<Question, boolean>();
 /** Cached: can a student who sees only pseudocode read this question's text and options? */
 export function isPseudoReadable(q: Question): boolean {
-  let ok = READABLE.get(q.id);
-  if (ok === undefined) READABLE.set(q.id, (ok = pseudoReadable(q)));
+  let ok = READABLE.get(q);
+  if (ok === undefined) READABLE.set(q, (ok = pseudoReadable(q)));
   return ok;
 }
 
@@ -34,10 +50,13 @@ export function isPseudoReadable(q: Question): boolean {
  * `maxTier` is a hard ceiling: once the unseen questions at or below it run out, a seen one is repeated
  * instead of jumping to a harder tier. Without it the nearest tier wins, whatever its distance.
  */
-export function pickQuestion({ topic, tier, exclude = [], style, maxTier }: { topic?: string | null; tier: Tier; exclude?: number[]; style?: CodeStyle; maxTier?: Tier }): PublicQuestion | null {
-  let pool = topic ? ALL.filter((q) => q.topic === topic) : [];
-  if (pool.length === 0) pool = ALL;
-  const all = pool;
+export function pickQuestion(
+  all: Question[],
+  { topic, tier, exclude = [], style, maxTier }: { topic?: string | null; tier: Tier; exclude?: number[]; style?: CodeStyle; maxTier?: Tier },
+): PublicQuestion | null {
+  let pool = topic ? all.filter((q) => q.topic === topic) : [];
+  if (pool.length === 0) pool = all;
+  const inTopic = pool;
   // Pseudocode-only students skip questions that quote Python syntax in their prose or options, unless that leaves nothing.
   if (style === "pseudo") {
     const readable = pool.filter(isPseudoReadable);
@@ -45,7 +64,7 @@ export function pickQuestion({ topic, tier, exclude = [], style, maxTier }: { to
   }
   if (maxTier) {
     const capped = pool.filter((q) => tierOf(q) <= maxTier);
-    const cappedAny = all.filter((q) => tierOf(q) <= maxTier);
+    const cappedAny = inTopic.filter((q) => tierOf(q) <= maxTier);
     if (capped.length > 0) pool = capped;
     else if (cappedAny.length > 0) pool = cappedAny;
   }

@@ -11,6 +11,7 @@ import {
   type QuestionContext,
 } from "@/server/gemini";
 import { findQuestion } from "@/server/questions/pick";
+import { loadQuestions } from "@/server/questions/store";
 
 export const AI_MAX_PER_WINDOW = 20;
 export const AI_MAX_GLOBAL = 300;
@@ -45,7 +46,7 @@ export const coachRouter = createTRPCRouter({
     .input(z.object({ questionId: z.number().int() }))
     .mutation(async ({ input, ctx }) => {
       try {
-        const q = findQuestion(input.questionId);
+        const q = findQuestion(await loadQuestions(), input.questionId);
         if (!q) return { hint: FALLBACK_HINT };
         const style = await practiceStyle(ctx.player.id);
         return { hint: await hintFor(ctx.player.id, practiceContext(q, style)) };
@@ -59,7 +60,7 @@ export const coachRouter = createTRPCRouter({
     .input(z.object({ questionId: z.number().int(), why: z.string().trim().min(1).max(STUDENT_TEXT_MAX), pick }))
     .mutation(async ({ input, ctx }) => {
       try {
-        const q = findQuestion(input.questionId);
+        const q = findQuestion(await loadQuestions(), input.questionId);
         if (!q) return { feedback: null };
         const style = await practiceStyle(ctx.player.id);
         return { feedback: await whyFeedbackFor(ctx.player.id, practiceContext(q, style), input.why, input.pick) };

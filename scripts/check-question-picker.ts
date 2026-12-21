@@ -2,15 +2,33 @@
 import { strict as assert } from "node:assert";
 import { codeStyleForLevel } from "../src/lib/codeStyle";
 import { TOPICS, levelTier, practiceTier, targetTier, weakestTopic, type Tier } from "../src/lib/practice/targeting";
-import { findQuestion, isPseudoReadable, pickQuestion, tierOf } from "../src/server/questions/pick";
+import { findQuestion as find, isPseudoReadable, pickQuestion as pickFrom, rowToQuestion, tierOf } from "../src/server/questions/pick";
+import { NoQuestionsError, createQuestionLoader } from "../src/server/questions/loader";
+import { bankRows } from "../src/server/questions/seed-rows";
 import { CRITICAL_THINKING_QUESTIONS, QUESTIONS } from "../src/server/questions/bank";
 
-const ALL = [...QUESTIONS, ...CRITICAL_THINKING_QUESTIONS];
-const pick = (o: Parameters<typeof pickQuestion>[0]) => {
+// The app reads the questions table, so every check runs on what the seed writes and the loader rebuilds.
+const SEEDED = [...QUESTIONS, ...CRITICAL_THINKING_QUESTIONS];
+const rows = bankRows();
+const ALL = rows.map(rowToQuestion);
+
+assert.equal(rows.length, SEEDED.length, "seed writes one row per bank question");
+assert.equal(new Set(rows.map((r) => r.id)).size, rows.length, "question ids are unique");
+assert.equal(rows.filter((r) => r.critical).length, CRITICAL_THINKING_QUESTIONS.length);
+// JSON drops undefined fields, so an absent optional equals a null column that loads as undefined.
+const plain = (q: unknown) => JSON.parse(JSON.stringify(q));
+SEEDED.forEach((q, i) => assert.deepStrictEqual(plain(ALL[i]), plain(q), `question ${q.id}: bank -> row -> Question lost data`));
+assert.equal(rowToQuestion({ ...rows[0], complexity: null, bloomLevel: null }).complexity, undefined, "null columns load as absent");
+
+const findQuestion = (id: number) => find(ALL, id);
+const pickQuestion = (o: Parameters<typeof pickFrom>[1]) => pickFrom(ALL, o);
+const pick = (o: Parameters<typeof pickFrom>[1]) => {
   const q = pickQuestion(o);
   assert(q, "expected a question");
   return q;
 };
+
+assert.equal(pickFrom([], { tier: 1 }), null, "an empty table yields no question");
 
 assert.equal(targetTier(undefined), 1);
 assert.equal(targetTier({ attempted: 1, correct: 1 }), 1);
@@ -122,4 +140,42 @@ for (const topic of TOPICS) {
   console.log(`${topic.padEnd(12)} ${String(c[1]).padStart(3)}  ${String(c[2]).padStart(3)}  ${String(c[3]).padStart(3)}  ${String(readable).padStart(3)}`);
   for (const t of [1, 2, 3] as Tier[]) assert(pickQuestion({ topic, tier: t }), `no question for ${topic} tier ${t}`);
 }
-console.log("all checks passed");
+
+// The loader caches per instance, shares one fetch between concurrent callers, and never caches an empty table or a failure.
+async function checkLoader() {
+  let clock = 0;
+  let fetches = 0;
+  let table = rows;
+  let failing = false;
+  const load = createQuestionLoader(async () => {
+    fetches++;
+    if (failing) throw new Error("db down");
+    return table;
+  }, { ttlMs: 1000, now: () => clock });
+
+  const [a, b] = await Promise.all([load(), load()]);
+  assert.equal(fetches, 1, "concurrent callers share one fetch");
+  assert.equal(a, b);
+  assert.equal(a.length, rows.length);
+  assert.equal(await load(), a, "a second call inside the TTL reads the cache");
+  assert.equal(fetches, 1);
+
+  clock = 1000;
+  failing = true;
+  await assert.rejects(load(), /db down/, "a failed refresh surfaces, it does not serve stale answers silently");
+  failing = false;
+  table = rows.slice(0, 5);
+  assert.equal((await load()).length, 5, "an expired cache reloads the edited table");
+
+  const empty = createQuestionLoader(async () => [], { now: () => clock });
+  await assert.rejects(empty(), NoQuestionsError, "an empty table is an error");
+  await assert.rejects(empty(), NoQuestionsError, "an empty table is not cached");
+}
+
+checkLoader().then(
+  () => console.log("all checks passed"),
+  (error) => {
+    console.error(error);
+    process.exit(1);
+  },
+);
