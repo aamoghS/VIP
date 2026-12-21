@@ -167,6 +167,10 @@ async function checkLoader() {
   table = rows.slice(0, 5);
   assert.equal((await load()).length, 5, "an expired cache reloads the edited table");
 
+  const hung = createQuestionLoader(() => new Promise<never>(() => {}), { fetchTimeoutMs: 20 });
+  await assert.rejects(hung(), /timed out/, "a stalled fetch times out");
+  await assert.rejects(hung(), /timed out/, "a timeout frees the next caller to try again");
+
   const empty = createQuestionLoader(async () => [], { now: () => clock });
   await assert.rejects(empty(), NoQuestionsError, "an empty table is an error");
   await assert.rejects(empty(), NoQuestionsError, "an empty table is not cached");
